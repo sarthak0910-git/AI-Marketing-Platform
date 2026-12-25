@@ -1,6 +1,8 @@
 const jwt = require("jsonwebtoken");
 
-const protect = (req, res, next) => {
+const User = require("../models/User");
+
+const protect = async (req, res, next) => {
   try {
     // Get Authorization Header
     const authHeader = req.headers.authorization;
@@ -18,16 +20,18 @@ const protect = (req, res, next) => {
     // Verify Token
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-    // Attach User ID to Request
+    if (!decoded.id || !(await User.exists({ _id: decoded.id }))) {
+      return res.status(401).json({ success: false, message: "Account unavailable" });
+    }
     req.user = decoded;
 
     next();
   } catch (error) {
-    console.error("JWT Error:", error);
+    if (!(error instanceof jwt.JsonWebTokenError)) return next(error);
 
     return res.status(401).json({
       success: false,
-      message: error.message,
+      message: "Session invalid or expired",
     });
   }
 };

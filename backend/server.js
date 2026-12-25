@@ -8,7 +8,7 @@ const authRoutes     = require("./routes/authRoutes");
 const contentRoutes  = require("./routes/contentRoutes");
 
 // ─── DB ──────────────────────────────────────────────────────────────────────
-connectDB();
+if (require.main === module) connectDB();
 
 const app  = express();
 const PORT = process.env.PORT || 5000;
@@ -32,6 +32,9 @@ app.use(express.json());
 app.use("/api/auth",    authRoutes);
 app.use("/api/content", contentRoutes);
 
+app.use("/api/records", require("./routes/records"));
+app.use("/api", (req, res) => res.sendStatus(404));
+
 // ─── STATIC FRONTEND (production only) ───────────────────────────────────────
 // Vite builds the React app into <repo-root>/dist.
 // backend/server.js sits one level inside, so ../dist resolves correctly.
@@ -41,7 +44,7 @@ if (isProd) {
   app.use(express.static(distPath));
 
   // React Router catch-all — must come AFTER all API routes
-  app.get("*", (req, res) => {
+  app.get("/{*path}", (req, res) => {
     res.sendFile(path.join(distPath, "index.html"));
   });
 } else {
@@ -52,6 +55,7 @@ if (isProd) {
 }
 
 // ─── START ───────────────────────────────────────────────────────────────────
-app.listen(PORT, () => {
+module.exports = app;
+if (require.main === module) app.listen(PORT, () => {
   console.log(`Server running in ${isProd ? "production" : "development"} mode on port ${PORT}`);
 });

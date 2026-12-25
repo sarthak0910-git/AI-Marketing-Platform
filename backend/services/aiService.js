@@ -1,10 +1,9 @@
 const Groq = require("groq-sdk");
 
-const groq = new Groq({
-  apiKey: process.env.GROQ_API_KEY,
-});
+let groq;
 
 const generateAIContent = async (prompt) => {
+  groq ??= new Groq({ apiKey: process.env.GROQ_API_KEY });
   const completion = await groq.chat.completions.create({
     model: "llama-3.3-70b-versatile",
     messages: [

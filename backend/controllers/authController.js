@@ -15,6 +15,10 @@ const registerUser = async (req, res) => {
       });
     }
 
+    if (typeof password !== "string" || password.length < 6) {
+      return res.status(400).json({ success: false, message: "Password must be at least 6 characters" });
+    }
+
     // Check existing user
     const existingUser = await User.findOne({ email });
 
@@ -132,11 +136,12 @@ const getProfile = async (req, res) => {
   try {
     const user = await User.findById(req.user.id).select("-password");
 
+    if (!user) return res.status(401).json({ success: false, message: "Account unavailable" });
     res.status(200).json({
       success: true,
       user,
     });
-  } catch (error) {
+  } catch {
     res.status(500).json({
       success: false,
       message: "Server Error",

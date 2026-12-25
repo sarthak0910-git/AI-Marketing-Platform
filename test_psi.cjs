@@ -14,7 +14,7 @@ try {
       if (v && v !== 'YOUR_API_KEY_HERE') API_KEY = v;
     }
   }
-} catch (e) {}
+} catch { /* Optional local environment file */ }
 
 const TARGET = 'https://openai.com';
 const TIMEOUT_MS = 90000; // 90 seconds
@@ -49,7 +49,7 @@ function psiRequest(strategy) {
           }
           console.log(`\r [${strategy.toUpperCase()}] ✅ Done in ${elapsed}s                    `);
           resolve({ strategy, json });
-        } catch (e) {
+        } catch {
           reject(new Error('JSON parse error: ' + raw.slice(0, 200)));
         }
       });
@@ -115,7 +115,7 @@ async function run() {
 
     console.log('\n══ DETECTED ISSUES (failures only) ══════════════════════');
     let n = 0;
-    for (const [k, a] of Object.entries(audits)) {
+    for (const a of Object.values(audits)) {
       if (a.score !== null && a.score < 1 && a.title) {
         console.log(`  [${a.score===0?'FAIL':'WARN'}] ${a.title}`);
         if (++n >= 12) { console.log('  … (more omitted)'); break; }

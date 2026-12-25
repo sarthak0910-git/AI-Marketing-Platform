@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "test": "node --test backend/platform.test.js",
     "lint": "eslint .",
     "preview": "vite preview",
     "install:backend": "cd backend && npm install",

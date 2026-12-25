@@ -2,7 +2,7 @@ function ScoreGauge({ score }) {
   const r = 54, cx = 70, cy = 70;
   const circ = 2 * Math.PI * r;
   const arc = (score / 100) * circ * 0.75;
-  const color = score >= 80 ? "#10b981" : score >= 60 ? "#f59e0b" : "#ef4444";
+  const color = score == null ? "#888" : score >= 80 ? "#10b981" : score >= 60 ? "#f59e0b" : "#ef4444";
 
   return (
     <svg width={140} height={100} viewBox="0 0 140 100">
@@ -40,7 +40,7 @@ function ScoreGauge({ score }) {
         fontWeight={700}
         fontFamily="'Sora', sans-serif"
       >
-        {score}
+        {score ?? "—"}
       </text>
 
       <text
