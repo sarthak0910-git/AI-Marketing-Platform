@@ -7,6 +7,8 @@ export default function ContentModule() {
   const [contentType, setContentType] = useState("blog");
   const [topic, setTopic] = useState("");
   const [loading, setLoading] = useState(false);
+  const [resultTopic, setResultTopic] = useState("");
+  const [notice, setNotice] = useState("");
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
 
@@ -25,9 +27,10 @@ export default function ContentModule() {
   };
 
   const generate = async () => {
-    if (!topic.trim()) return;
+    if (loading || !topic.trim()) return;
 
     setLoading(true);
+    setNotice("");
     setResult(null);
     setError(null);
 
@@ -38,7 +41,11 @@ export default function ContentModule() {
         prompt: prompts[contentType](topic),
       });
 
+      setResultTopic(topic);
       setResult(res.data.content);
+      const { saved, drafts, workflowError } = res.data;
+      setNotice(!saved ? "Generated, but not saved." : workflowError ? "Check Social Media. A workflow failed." :
+        drafts ? "Social drafts created: " + drafts : "Saved");
     } catch (err) {
       console.error(err);
       setError("Generation failed. Please try again.");
@@ -52,13 +59,17 @@ export default function ContentModule() {
     if (!result) return;
 
     const doc = new jsPDF();
-    const lines = doc.splitTextToSize(result, 180);
+
 
     doc.setFont("helvetica", "normal");
     doc.setFontSize(12);
-    doc.text(lines, 10, 10);
+    const lines = doc.splitTextToSize(result, 180);
+    for (let i = 0; i < lines.length; i += 52) {
+      if (i) doc.addPage();
+      doc.text(lines.slice(i, i + 52), 14, 16);
+    }
 
-    doc.save(`${topic}.pdf`);
+    doc.save(resultTopic + ".pdf");
   };
 
 
@@ -68,18 +79,19 @@ export default function ContentModule() {
       <h2 style={{ margin: "0 0 20px", fontSize: 20, fontWeight: 700, color: "var(--text)", fontFamily: "'Sora', sans-serif" }}>AI Content Generator</h2>
       <div style={{ display: "flex", gap: 10, marginBottom: 20 }}>
         {types.map(({ key, label, icon: Icon }) => (
-          <button key={key} onClick={() => setContentType(key)} style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 18px", borderRadius: 10, border: "1px solid", borderColor: contentType === key ? "#6366f1" : "var(--border)", background: contentType === key ? "#6366f122" : "var(--card)", color: contentType === key ? "#a5b4fc" : "var(--muted)", fontSize: 13, cursor: "pointer", fontWeight: contentType === key ? 600 : 400, transition: "all 0.15s" }}>
+          <button disabled={loading} key={key} onClick={() => setContentType(key)} style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 18px", borderRadius: 10, border: "1px solid", borderColor: contentType === key ? "#6366f1" : "var(--border)", background: contentType === key ? "#6366f122" : "var(--card)", color: contentType === key ? "#a5b4fc" : "var(--muted)", fontSize: 13, cursor: "pointer", fontWeight: contentType === key ? 600 : 400, transition: "all 0.15s" }}>
             <Icon size={14} />{label}
           </button>
         ))}
       </div>
       <div style={{ display: "flex", gap: 12, marginBottom: 20 }}>
-        <input value={topic} onChange={e => setTopic(e.target.value)} onKeyDown={e => e.key === "Enter" && generate()} placeholder={`Enter a topic or product for ${types.find(t => t.key === contentType)?.label.toLowerCase()}…`}
+        <input disabled={loading} value={topic} onChange={e => setTopic(e.target.value)} onKeyDown={e => e.key === "Enter" && generate()} placeholder={`Enter a topic or product for ${types.find(t => t.key === contentType)?.label.toLowerCase()}…`}
           style={{ flex: 1, padding: "12px 16px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--card)", color: "var(--text)", fontSize: 14, outline: "none" }} />
         <button onClick={generate} disabled={loading || !topic.trim()} style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 24px", borderRadius: 10, border: "none", background: loading ? "#4f46e566" : "#6366f1", color: "#fff", fontSize: 14, fontWeight: 600, cursor: loading || !topic.trim() ? "not-allowed" : "pointer", opacity: !topic.trim() ? 0.5 : 1, transition: "all 0.15s" }}>
           {loading ? <><Loader size={15} style={{ animation: "spin 1s linear infinite" }} />Generating…</> : <><Sparkles size={15} />Generate</>}
         </button>
       </div>
+      {notice && <p role="status">{notice}</p>}
       {result && (
         <div style={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 12, padding: 20 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
@@ -102,7 +114,7 @@ export default function ContentModule() {
             </button>
           </div>
           </div>
-          <pre style={{ margin: 0, fontSize: 13, color: "var(--text-dim)", whiteSpace: "pre-wrap", lineHeight: 1.7, fontFamily: "inherit" }}>{result}</pre>
+          <pre style={{ textAlign:"left", overflowWrap:"anywhere", margin: 0, fontSize: 13, color: "var(--text-dim)", whiteSpace: "pre-wrap", lineHeight: 1.7, fontFamily: "inherit" }}>{result}</pre>
         </div>
       )}
       {error && <div style={{ padding: 16, borderRadius: 10, background: "#ef444422", border: "1px solid #ef444444", color: "#fca5a5", fontSize: 13 }}>{error}</div>}

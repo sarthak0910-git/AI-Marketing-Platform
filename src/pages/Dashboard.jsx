@@ -29,7 +29,7 @@ const navItems = [
 export default function Dashboard() {
   const navigate = useNavigate();
   const [active, setActive] = useState("analytics");
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => window.innerWidth < 760 || localStorage.getItem("compactNav") === "yes");
 
   const views = {
     seo: <SEOModule />, keywords: <KeywordModule />, content: <ContentModule />,
@@ -60,22 +60,44 @@ export default function Dashboard() {
           --muted: #666688;
           font-family: 'DM Sans', sans-serif;
         }
+        .planner, .activity { display:flex; flex-wrap:wrap; gap:10px; margin:12px 0 20px; }
+        .planner-note { color:var(--text-dim); font-size:14px; margin-bottom:14px; }
+        .planner > *, .plan-day button, .activity span, .tools button, .tools input {
+          background:var(--card); color:var(--text); padding:9px; border:1px solid var(--border); border-radius:8px;
+          font:inherit; font-size:13px; max-width:100%; color-scheme:dark;
+        }
+        .planner textarea { flex:1 1 240px; min-height:78px; }
+        .plan-day { min-width:0; min-height:64px; border:1px solid var(--border); }
+        .plan-day button { width:100%; overflow-wrap:anywhere; }
+        .plan-day[aria-current] { outline:1px solid #818cf8; }
+        .planner button,.plan-day button,.tools button { cursor:pointer; }
+        .planner button:hover,.plan-day button:hover,.tools button:hover { background:#4338ca; }
+        .header-tool { background:var(--card); color:var(--text-dim); border:1px solid var(--border); border-radius:8px; padding:8px; cursor:pointer; }
+        .tools { position:absolute; right:10px; top:52px; background:var(--surface); padding:16px;
+          display:grid; gap:10px; z-index:10; width:min(320px,90vw); border:1px solid #434460; border-radius:12px; }
+        @media(max-width:760px) {
+          header { padding:0 5px !important; }
+          header > div:first-child,header .search-label { display:none !important; }
+          main { padding:10px !important; }
+          .stats { grid-template-columns:1fr !important; }
+          main > div > div[style*="display: flex"] { flex-wrap:wrap; }
+        }
         body { background: var(--bg); color: var(--text); }
         ::-webkit-scrollbar { width: 4px; height: 4px; }
         ::-webkit-scrollbar-track { background: transparent; }
         ::-webkit-scrollbar-thumb { background: #ffffff18; border-radius: 4px; }
       `}</style>
-      <div style={{ display: "flex", height: "100vh", background: "var(--bg)", overflow: "hidden" }}>
+      <div className={active === "seo" ? "seo-layout" : undefined} style={{ display: "flex", height: "100vh", background: "var(--bg)", overflow: "hidden" }}>
         {/* Sidebar */}
         <Sidebar navItems={navItems} active={active} setActive={setActive} collapsed={collapsed} setCollapsed={setCollapsed} />
 
         {/* Main */}
         <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
           {/* Header */}
-          <Header activeItem={activeItem} handleLogout={handleLogout} />
+          <Header navItems={navItems} setActive={setActive} collapsed={collapsed} setCollapsed={setCollapsed} activeItem={activeItem} handleLogout={handleLogout} />
 
           {/* Content */}
-          <main style={{ flex: 1, overflowY: "auto", padding: 24 }}>
+          <main key={active} style={{ flex: 1, overflowY: "auto", padding: 24 }}>
             {views[active]}
           </main>
         </div>

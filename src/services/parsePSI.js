@@ -20,7 +20,8 @@ export function parsePSI(mobile, desktop) {
   const tbt  = audits?.["total-blocking-time"]?.displayValue        ?? "—";
   const cls  = audits?.["cumulative-layout-shift"]?.displayValue    ?? "—";
   const fcp  = audits?.["first-contentful-paint"]?.displayValue     ?? "—";
-  const ttfb = audits?.["server-response-time"]?.displayValue       ?? "—";
+  const responseTime = audits["server-response-time"]?.numericValue;
+  const ttfb = Number.isFinite(responseTime) ? Math.round(responseTime) + " ms" : "—";
   const si   = audits?.["speed-index"]?.displayValue                ?? "—";
 
   // ── Technical checks ─────────────────────────────────────────────────────
@@ -84,12 +85,6 @@ export function parsePSI(mobile, desktop) {
   if (passed("robots-txt") === false) {
     issues.push({ type: "warning", title: "Robots.txt issue", detail: audits?.["robots-txt"]?.explanation ?? "Robots.txt not found or has errors." });
   }
-
-  // Sitemap — PSI doesn't directly audit sitemap; flag as info
-  issues.push({ type: "info", title: "XML Sitemap", detail: "Verify your sitemap is submitted in Google Search Console." });
-
-  // Open Graph (heuristic — PSI doesn't audit OG directly)
-  issues.push({ type: "info", title: "Open Graph / Social Tags", detail: "Manually verify og:title, og:description and og:image are set." });
 
   // Crawl issues from link-text audit
   const linkText = audits?.["link-text"];

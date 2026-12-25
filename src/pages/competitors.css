@@ -1,0 +1,29 @@
+.competition { overflow-wrap: anywhere; font-size: 13px; }
+.competition .compare-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(190px,100%),1fr)); gap: 14px; }
+.competition section, .competition input { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; text-align: left; }
+.competition section { margin: 0 0 18px; line-height: 1.65; }
+.competition label { text-align: left; color: var(--text-dim); font-size: 12px; }
+.competition input { width: 100%; padding: 13px; color: var(--text); margin-top: 6px; }
+.competition .compare-actions, .competition .compare-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.competition .compare-actions { margin: 14px 0 20px; }
+.competition .compare-row { justify-content: space-between; font-size: 12px; margin-top: 4px; }
+.competition button { background: #6366f1; color: white; border: 0; border-radius: 10px; padding: 11px 16px; cursor: pointer; display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.competition button:disabled { opacity: .6; cursor: wait; }
+.competition p, .competition span { color: var(--text-dim); }
+.competition [role=alert] { color: #fbbf24; }
+.competition table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+.competition th, .competition td { min-width: 136px; padding: 10px; vertical-align: top; border-bottom: 1px solid var(--border); }
+.competition thead span, .compare-rival strong { color: #a5b4fc; }
+.competition .compare-rival { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 12px; }
+.competition h3 { font-size: 14px; margin: 0 0 8px; }
+.competition thead span, .competition tbody th { font-weight: 400; }
+.competition tbody th { position: sticky; left: 0; background: var(--card); }
+
+@media (max-width: 540px) {
+  #root > div:has(main .competition) > div:first-child { width: 60px !important; }
+  #root > div:has(main .competition) > div:first-child :is(span, nav button svg + svg),
+  #root > div:has(main .competition) > div:first-child > div:last-child { display:none; }
+  header:has(+ main .competition) { overflow-x: auto; }
+  main:has(.competition) { padding: 12px !important; }
+  .competition tbody th { position: static; }
+}

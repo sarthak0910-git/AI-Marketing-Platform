@@ -1,0 +1,34 @@
+.kw-page { text-align:left; font-size:13px; overflow-wrap:anywhere; }
+.kw-page form, .kw-actions { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:16px; }
+.kw-page form input, .kw-page section, .kw-table, .kw-page details {
+  border-radius:12px; border:1px solid var(--border); background:var(--card); color:var(--text);
+}
+.kw-page form input { flex:1 1 210px; min-width:0; padding:13px 16px; font-size:14px; }
+.kw-page form button, .kw-actions button {
+  display:flex; align-items:center; gap:7px; padding:10px 14px; background:var(--card); color:var(--text-dim);
+  border:1px solid var(--border); border-radius:9px; font-size:12px; cursor:pointer;
+}
+.kw-page form .kw-primary, .kw-actions [aria-pressed=true] { background:#6366f1; color:white; font-weight:600; }
+.kw-page button:disabled { opacity:.55; cursor:default; }
+.kw-page p, .kw-page li { color:var(--text-dim); line-height:1.6; margin:6px 0; }
+.kw-page section, .kw-page details { margin-top:16px; padding:18px; }
+.kw-page summary { cursor:pointer; color:#a5b4fc; }
+.kw-page input[type=file] { max-width:100%; }
+.kw-table { overflow:auto; margin-top:14px; max-height:65vh; }
+.kw-table table { width:100%; border-collapse:collapse; }
+.kw-table th, .kw-table td { padding:12px 16px; border-bottom:1px solid var(--border); white-space:nowrap; }
+.kw-table th { font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); background:var(--card); position:sticky; top:0; z-index:1; }
+.kw-table td { color:var(--text-dim); }
+.kw-table td:first-child { min-width:175px; max-width:320px; white-space:normal; }
+.kw-table strong { font-weight:500; color:var(--text); }
+.kw-table small { display:block; font-size:11px; margin-top:4px; color:#999bb4; }
+.kw-table tr:hover { background:#ffffff06; }
+.kw-table meter { width:48px; }
+.kw-page ol { padding-left:20px; }
+@media (max-width:540px) {
+  #root > div:has(main .kw-page) > div:first-child { width:60px !important; }
+  #root > div:has(main .kw-page) > div:first-child :is(span, nav button svg + svg),
+  #root > div:has(main .kw-page) > div:first-child > div:last-child { display:none; }
+  header:has(+ main .kw-page) { overflow-x:auto; }
+  main:has(.kw-page) { padding:12px !important; }
+}

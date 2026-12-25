@@ -1,0 +1,28 @@
+.insights { font-size:13px; overflow-wrap:anywhere; }
+.insights section { border:1px solid var(--border); border-radius:12px; background:var(--card); padding:18px 20px; margin:16px 0; text-align:left; }
+.insights h3 { margin:0 0 10px; font-size:14px; font-weight:600; }
+.insights p, .insights li { margin:6px 0; color:var(--text-dim); line-height:1.6; }
+.insights summary { cursor:pointer; color:#a5b4fc; font-weight:600; padding:10px 0; }
+.insights details { margin-top:10px; border-top:1px solid var(--border); }
+.insights ol { padding-left:26px; }
+.insights label { display:block; min-width:0; margin:10px 0; font-size:12px; color:var(--text-dim); }
+.insights select, .insights input, .insights button { border:1px solid var(--border); border-radius:9px; padding:10px 12px; background:var(--surface); color:var(--text); font-size:13px; }
+.insights select { margin-top:5px; width:100%; }
+.insights button, .insights select { cursor:pointer; }
+.insights .primary { background:#6366f1; font-weight:600; display:inline-flex; gap:6px; align-items:center; }
+.insights button:disabled { opacity:.6; cursor:default; }
+.insight-sources { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr)); gap:0 14px; }
+.insight-task, .insight-task > div, .insights form { flex-wrap:wrap; }
+.insight-task { text-align:left; }
+.insight-task > div:first-of-type { min-width:min(240px,100%); }
+.insights form { display:flex; align-items:center; gap:10px; margin-top:12px; }
+.insights input { flex:1 1 180px; min-width:0; }
+.insight-turn { padding:12px; background:var(--surface); white-space:pre-line; border-radius:10px; }
+.insights [role=alert] { color:#fca5a5; margin:12px 0; }
+@media (max-width:540px) {
+  #root > div:has(main .insights) > div:first-child { width:60px !important; }
+  #root > div:has(main .insights) > div:first-child :is(span, nav button svg + svg),
+  #root > div:has(main .insights) > div:first-child > div:last-child { display:none; }
+  header:has(+ main .insights) { overflow-x:auto; }
+  main:has(.insights) { padding:12px !important; }
+}

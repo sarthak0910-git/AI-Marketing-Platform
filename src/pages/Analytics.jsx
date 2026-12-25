@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import api from "../services/api";
 import { AreaChart, Area, PieChart, Pie, Cell, RadarChart, Radar, PolarGrid, PolarAngleAxis, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { Activity, Users, TrendingDown, Eye } from "lucide-react";
 import analyticsData from "../data/analyticsData";
@@ -12,16 +14,28 @@ const channelData = [
   { name: "Referral", value: 7, color: "#8b5cf6" },
 ];
 export default function AnalyticsModule() {
+  const [activity,setActivity] = useState(null);
+  useEffect(()=>{
+    const controller = new AbortController();
+    api.get("/records/summary/activity",{signal:controller.signal})
+      .then(({data})=>setActivity(data.activity))
+      .catch(()=>{if(!controller.signal.aborted) setActivity(false);});
+    return ()=>controller.abort();
+  },[]);
   return (
     <div>
       <h2 style={{ margin: "0 0 20px", fontSize: 20, fontWeight: 700, color: "var(--text)", fontFamily: "'Sora', sans-serif" }}>Analytics Dashboard</h2>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 14, marginBottom: 24 }}>
+      <strong>Saved items in your workspace</strong>
+      <div className="activity">{activity===null ? "Loading..." : !activity ? "Activity unavailable" :
+        !activity.length ? "No saved items yet" : activity.map(row=><span key={row._id}>{row._id} · {row.count}</span>)}</div>
+      <p className="planner-note">Sample website traffic and engagement below. No web analytics provider connected.</p>
+      <div className="stats" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 14, marginBottom: 24 }}>
         <StatCard label="Sessions" value="87.4K" change={12.4} icon={Activity} accent="#6366f1" />
         <StatCard label="Unique Users" value="52.1K" change={8.7} icon={Users} accent="#10b981" />
         <StatCard label="Pageviews" value="241K" change={15.2} icon={Eye} accent="#f59e0b" />
         <StatCard label="Bounce Rate" value="48.3%" change={-6.1} icon={TrendingDown} accent="#ef4444" />
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 16, marginBottom: 16 }}>
+      <div className="stats" style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 16, marginBottom: 16 }}>
         <div style={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 12, padding: 20 }}>
           <p style={{ margin: "0 0 16px", fontSize: 14, fontWeight: 600, color: "var(--text)" }}>Traffic Over Time (30 Days)</p>
           <ResponsiveContainer width="100%" height={220}>

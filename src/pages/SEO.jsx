@@ -1,6 +1,9 @@
+import { SeoDetails, PdfButton } from "../components/SeoDetails";
+import { buildReport, adviceInput, statusText } from "../services/seoReport";
+import { fetchPSI, normalizeTarget } from "../services/pageSpeed";
 import api from "../services/api";
 import { parsePSI } from "../services/parsePSI";
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { CheckCircle2, AlertCircle, Info, Search, Loader, Globe, Zap, ExternalLink, Key } from "lucide-react";
 import ScoreGauge from "../components/ScoreGauge";
 import Badge from "../components/Badge";
@@ -12,45 +15,11 @@ import Badge from "../components/Badge";
 const RAW_KEY = import.meta.env.VITE_PAGESPEED_API_KEY || "";
 const PSI_API_KEY = RAW_KEY === "YOUR_API_KEY_HERE" ? "" : RAW_KEY;
 
-/**
- * Fetch PageSpeed Insights data for both mobile and desktop strategies.
- * API docs: https://developers.google.com/speed/docs/insights/v5/reference/pagespeedapi/runpagespeed
- */
-async function fetchPSI(url, strategy = "mobile") {
-  const base = "https://www.googleapis.com/pagespeedonline/v5/runPagespeed";
-  // URLSearchParams collapses repeated keys — build the URL manually so
-  // category=performance&category=accessibility&... is preserved correctly.
-  const endpoint =
-    `${base}?url=${encodeURIComponent(url)}` +
-    `&strategy=${strategy}` +
-    `&category=performance&category=accessibility&category=best-practices&category=seo` +
-    (PSI_API_KEY ? `&key=${PSI_API_KEY}` : "");
-
-  const res = await fetch(endpoint);
-
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    const msg  = body?.error?.message || `HTTP ${res.status}`;
-
-    if (res.status === 429) {
-      throw new Error(
-        "RATE_LIMITED: PageSpeed request limit reached. " +
-        (PSI_API_KEY ? "Try again later." : "Add your VITE_PAGESPEED_API_KEY to .env.local to continue.")
-      );
-    }
-    if (res.status === 400) {
-      throw new Error("BAD_URL: " + msg);
-    }
-    throw new Error(msg);
-  }
-  return res.json();
-}
-
 // ─── Mini score pill used in Core Web Vitals row ─────────────────────────────
 function ScorePill({ label, value, good }) {
   const color = good == null ? "var(--muted)" : good ? "#10b981" : "#f59e0b";
   return (
-    <div style={{ background: "var(--card)", border: `1px solid ${color}33`, borderRadius: 10, padding: "10px 14px", minWidth: 100, textAlign: "center" }}>
+    <div style={{ background: "var(--card)", border: `1px solid ${good == null ? "var(--border)" : color + "33"}`, borderRadius: 10, padding: "10px 14px", minWidth: 100, textAlign: "center" }}>
       <p style={{ margin: "0 0 3px", fontSize: 18, fontWeight: 700, color, fontFamily: "'Sora', sans-serif" }}>{value}</p>
       <p style={{ margin: 0, fontSize: 10, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.06em" }}>{label}</p>
     </div>
@@ -78,71 +47,98 @@ function SEOModule() {
   const [error, setError]     = useState("");
   const [data, setData]       = useState(null);   // parsed result from parsePSI()
 
+  const request = useRef(null);
+  useEffect(() => () => request.current?.abort(), []);
+
+  function changeUrl(value) {
+    request.current?.abort();
+    request.current = null;
+    setLoading(false);
+    setUrl(value);
+    setData(null);
+    setError("");
+  }
+
   const handleAnalyze = async () => {
-    const raw = url.trim();
+    if (!url.trim() || request.current) return;
     const session = localStorage.getItem("token");
-    if (!raw) return;
-
-    // Normalise URL — prepend https:// if no protocol
-    const target = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
-
+    const controller = new AbortController();
+    request.current = controller;
+    const timeout = setTimeout(() => controller.abort(), 120000);
     setLoading(true);
     setError("");
     setData(null);
-
     try {
-      // Run mobile + desktop in parallel
-      const [mobile, desktop] = await Promise.all([
-        fetchPSI(target, "mobile"),
-        fetchPSI(target, "desktop"),
+      const target = normalizeTarget(url);
+      const options = { signal: controller.signal, timeout: 20000 };
+      const [mobile, desktop, page] = await Promise.all([
+        fetchPSI(target, "mobile", PSI_API_KEY, controller.signal),
+        fetchPSI(target, "desktop", PSI_API_KEY, controller.signal),
+        api.post("/seo/page", { url: target }, options).then(res => res.data).catch(() => null),
       ]);
-      const report = parsePSI(mobile, desktop);
+      if (controller.signal.aborted) throw new Error("Timed out");
+      const base = parsePSI(mobile, desktop);
+      const samePage = page?.finalUrl && new URL(page.finalUrl).href === new URL(base.analyzedUrl).href;
+      const report = buildReport(base, samePage ? page : null, target);
+      if (session !== localStorage.getItem("token")) return;
+      clearTimeout(timeout);
+      const answer = await api.post("/seo/advice", adviceInput(report), { ...options, timeout: 30000 }).catch(() => null);
+      if (controller.signal.aborted) throw new Error("Timed out");
+      report.advice = answer?.data?.advice || "";
       if (session !== localStorage.getItem("token")) return;
       setData(report);
       api.post("/records/seo", report).catch(() => console.warn("SEO report could not be saved"));
     } catch (err) {
-      console.error("[SEO] PageSpeed error:", err);
-      setError(err.message || "Analysis failed. Check the URL or try again.");
+      if (request.current !== controller) return;
+      setError(controller.signal.aborted ? "PageSpeed timed out. Please retry." :
+        err instanceof TypeError ? "Could not reach PageSpeed. Check your connection and retry." : err.message);
     } finally {
-      setLoading(false);
+      clearTimeout(timeout);
+      controller.abort();
+      if (request.current === controller) {
+        request.current = null;
+        setLoading(false);
+      }
     }
   };
 
-  // Derive display values: real data when available, fallback mock when idle
-  const seoScore   = data ? data.seoScore : 74;
-  const issues     = data?.issues     ?? [
-    { type: "critical", title: "Missing meta descriptions",  detail: "14 pages have no meta description" },
-    { type: "critical", title: "Broken internal links",      detail: "7 broken links found across the site" },
-    { type: "warning",  title: "Images without alt text",    detail: "38 images missing alt attributes" },
-    { type: "warning",  title: "Slow page speed",            detail: "6 pages load in over 3 seconds" },
-    { type: "info",     title: "Duplicate title tags",       detail: "3 pages share identical title tags" },
-    { type: "info",     title: "Low word count pages",       detail: "11 pages under 300 words" },
-  ];
-  const checks     = data?.checks ?? [
-    { label: "HTTPS enabled",    pass: true  },
-    { label: "Mobile-friendly",  pass: true  },
-    { label: "XML Sitemap",      pass: true  },
-    { label: "Robots.txt",       pass: true  },
-    { label: "Structured data",  pass: false },
-    { label: "Core Web Vitals",  pass: false },
-    { label: "Canonical tags",   pass: true  },
-    { label: "Open Graph tags",  pass: true  },
-  ];
-  const critical = data?.critical ?? 2;
-  const warnings = data?.warnings ?? 2;
-  const info     = data?.info     ?? 2;
+  const { seoScore, issues, checks, critical, warnings, info } = data ?? {};
 
   return (
-    <div>
+    <div className="seo-panel" style={{ containerType: "inline-size", overflowWrap: "anywhere" }}>
+      <style>{`
+        @media (max-width: 540px) {
+          .seo-layout > div:first-child { width: 60px !important; }
+          .seo-layout > div:first-child span, .seo-layout nav button svg + svg { display: none; }
+          .seo-layout > div:first-child button { justify-content: center !important; }
+          .seo-layout > div:first-child > div:last-child { display: none; }
+          .seo-layout main { padding: 12px !important; }
+          .seo-layout header { overflow-x: auto; }
+        }
+        .seo-panel svg { flex-shrink: 0; }
+        .seo-panel input, .seo-panel div, .seo-panel a { min-width: 0; }
+        @container (max-width: 750px) {
+          .seo-summary { grid-template-columns: 1fr !important; }
+          .seo-scores { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+        }
+        @container (max-width: 450px) {
+          .seo-search { flex-direction: column; }
+          .seo-search > button { min-height: 42px; justify-content: center; }
+          .seo-issue { flex-wrap: wrap; }
+        }
+        @container (max-width: 330px) {
+          .seo-scores, .seo-checks { grid-template-columns: 1fr !important; }
+        }
+      `}</style>
       <h2 style={{ margin: "0 0 20px", fontSize: 20, fontWeight: 700, color: "var(--text)", fontFamily: "'Sora', sans-serif" }}>SEO Analysis</h2>
 
       {/* ── URL Input bar ─────────────────────────────────────────────────── */}
-      <div style={{ display: "flex", gap: 10, marginBottom: 24 }}>
+      <div className="seo-search" style={{ display: "flex", gap: 10, marginBottom: 24 }}>
         <div style={{ flex: 1, display: "flex", alignItems: "center", gap: 10, padding: "0 16px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--card)" }}>
           <Globe size={14} color="#6366f1" style={{ flexShrink: 0 }} />
           <input
             value={url}
-            onChange={e => setUrl(e.target.value)}
+            onChange={e => changeUrl(e.target.value)}
             onKeyDown={e => e.key === "Enter" && !loading && handleAnalyze()}
             placeholder="Enter website URL (e.g. example.com)"
             style={{
@@ -152,7 +148,7 @@ function SEOModule() {
           />
           {url && (
             <button
-              onClick={() => { setUrl(""); setData(null); setError(""); }}
+              onClick={() => changeUrl("")}
               style={{ background: "none", border: "none", color: "var(--muted)", cursor: "pointer", fontSize: 16, lineHeight: 1, padding: 2 }}
               title="Clear"
             >✕</button>
@@ -177,11 +173,15 @@ function SEOModule() {
             : <><Search size={14} />Analyze</>
           }
         </button>
+
+      {loading && <p role="status" style={{ color: "var(--text-dim)", fontSize: 13 }}>
+        Checking source HTML, mobile and desktop scores, and preparing AI recommendations. This may take a few minutes.
+      </p>}
       </div>
 
       {/* ── Error banner ──────────────────────────────────────────────────── */}
       {error && (
-        <div style={{ borderRadius: 12, background: "#ef444410", border: "1px solid #ef444430", marginBottom: 20, overflow: "hidden" }}>
+        <div role="alert" style={{ borderRadius: 12, background: "#ef444410", border: "1px solid #ef444430", marginBottom: 20, overflow: "hidden" }}>
           {/* main error row */}
           <div style={{ padding: "13px 18px", display: "flex", alignItems: "flex-start", gap: 10 }}>
             <AlertCircle size={15} color="#ef4444" style={{ flexShrink: 0, marginTop: 1 }} />
@@ -189,10 +189,12 @@ function SEOModule() {
               <p style={{ margin: 0, fontSize: 13, color: "#fca5a5", fontWeight: 600 }}>
                 {error.startsWith("RATE_LIMITED:") ? "API Quota Exceeded" :
                  error.startsWith("BAD_URL:")      ? "Invalid URL" :
+                 error.startsWith("DNS:") ? "Domain lookup failed" :
+                 error.startsWith("BLOCKED:") ? "Verification page detected" :
                  "Analysis Failed"}
               </p>
               <p style={{ margin: "3px 0 0", fontSize: 12, color: "#f87171", opacity: 0.8 }}>
-                {error.replace(/^(RATE_LIMITED:|BAD_URL:)\s*/, "")}
+                {error.replace(/^(RATE_LIMITED:|BAD_URL:|BLOCKED:|DNS:)\s*/, "")}
               </p>
             </div>
           </div>
@@ -225,114 +227,109 @@ function SEOModule() {
         </div>
       )}
 
-      {/* ── Analyzed URL label ────────────────────────────────────────────── */}
-      {data?.analyzedUrl && (
-        <div style={{ marginBottom: 20, display: "flex", alignItems: "center", gap: 8 }}>
-          <CheckCircle2 size={13} color="#10b981" />
-          <span style={{ fontSize: 12, color: "var(--muted)" }}>Results for</span>
-          <a href={data.analyzedUrl} target="_blank" rel="noopener noreferrer"
-            style={{ fontSize: 12, color: "#a5b4fc", display: "flex", alignItems: "center", gap: 4, textDecoration: "none" }}>
-            {data.analyzedUrl} <ExternalLink size={10} />
-          </a>
-        </div>
-      )}
+      {data && (
+        <>
+            <div style={{ marginBottom: 20, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+              <CheckCircle2 size={13} color="#10b981" />
+              <span style={{ fontSize: 12, whiteSpace: "nowrap", color: "var(--muted)" }}>Results for</span>
+              <a href={data.analyzedUrl} target="_blank" rel="noopener noreferrer"
+                style={{ fontSize: 12, color: "#a5b4fc", display: "flex", alignItems: "center", gap: 4, textDecoration: "none" }}>
+                {data.analyzedUrl} <ExternalLink size={10} />
+              </a>
+              <PdfButton report={data} />
+            </div>
+          {/* ── Row 1: Overall Score / Technical Checks / Issues Summary ─────── */}
+          {/* Exact same 3-column grid and card structure as original */}
+          <div className="seo-summary" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16, marginBottom: 16 }}>
 
-      {/* ── Row 1: Overall Score / Technical Checks / Issues Summary ─────── */}
-      {/* Exact same 3-column grid and card structure as original */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16, marginBottom: data ? 16 : 24 }}>
+            {/* Overall SEO Score */}
+            <div style={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 12, padding: 20, display: "flex", flexDirection: "column", alignItems: "center" }}>
+              <p style={{ margin: "0 0 4px", fontSize: 12, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Overall SEO Score</p>
+              <ScoreGauge score={seoScore} />
+                <p style={{ margin: "4px 0 0", fontSize: 11, color: "var(--muted)" }}>Mobile · PageSpeed Insights</p>
+            </div>
 
-        {/* Overall SEO Score */}
-        <div style={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 12, padding: 20, display: "flex", flexDirection: "column", alignItems: "center" }}>
-          <p style={{ margin: "0 0 4px", fontSize: 12, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Overall SEO Score</p>
-          <ScoreGauge score={seoScore} />
-          {data && (
-            <p style={{ margin: "4px 0 0", fontSize: 11, color: "var(--muted)" }}>Mobile · PageSpeed Insights</p>
-          )}
-        </div>
+            {/* Technical Checks */}
+            <div style={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 12, padding: 20 }}>
+              <p style={{ margin: "0 0 12px", fontSize: 12, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Technical Checks</p>
+              <div className="seo-checks" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                {checks.map((c, i) => (
+                  <div key={i} title={statusText(c.pass)} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: c.pass == null ? "var(--muted)" : c.pass ? "#10b981" : "#ef4444" }}>
+                    {c.pass == null ? <Info size={13} aria-label="Not measured" /> : c.pass ? <CheckCircle2 size={13} /> : <AlertCircle size={13} />}
+                    <span style={{ color: "var(--text-dim)" }}>{c.label}{c.pass == null && " (not tested)"}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
 
-        {/* Technical Checks */}
-        <div style={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 12, padding: 20 }}>
-          <p style={{ margin: "0 0 12px", fontSize: 12, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Technical Checks</p>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-            {checks.map((c, i) => (
-              <div key={i} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: c.pass == null ? "var(--muted)" : c.pass ? "#10b981" : "#ef4444" }}>
-                {c.pass == null ? <Info size={13} aria-label="Not measured" /> : c.pass ? <CheckCircle2 size={13} /> : <AlertCircle size={13} />}
-                <span style={{ color: "var(--text-dim)" }}>{c.label}</span>
+            {/* Issues Summary */}
+            <div style={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 12, padding: 20 }}>
+              <p style={{ margin: "0 0 12px", fontSize: 12, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Issues Summary</p>
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <span style={{ fontSize: 12, color: "#ef4444", display: "flex", alignItems: "center", gap: 5 }}><AlertCircle size={13} />Critical</span>
+                  <span style={{ fontSize: 18, fontWeight: 700, color: "#ef4444", fontFamily: "'Sora', sans-serif" }}>{critical}</span>
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <span style={{ fontSize: 12, color: "#f59e0b", display: "flex", alignItems: "center", gap: 5 }}><AlertCircle size={13} />Warnings</span>
+                  <span style={{ fontSize: 18, fontWeight: 700, color: "#f59e0b", fontFamily: "'Sora', sans-serif" }}>{warnings}</span>
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <span style={{ fontSize: 12, color: "#6366f1", display: "flex", alignItems: "center", gap: 5 }}><Info size={13} />Info</span>
+                  <span style={{ fontSize: 18, fontWeight: 700, color: "#6366f1", fontFamily: "'Sora', sans-serif" }}>{info}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+            <div className="seo-scores" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12, marginBottom: 16 }}>
+              <MiniGauge label="Performance"     score={data.perfScore}    />
+              <MiniGauge label="Accessibility"   score={data.a11yScore}    />
+              <MiniGauge label="Best Practices"  score={data.bpScore}      />
+              <MiniGauge label="Desktop Perf"    score={data.desktopPerf}  accent="#6366f1" />
+            </div>
+            <div style={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 12, padding: "16px 20px", marginBottom: 16 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", alignItems: "center", marginBottom: 14 }}>
+                <p style={{ margin: 0, fontSize: 12, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Mobile Lab Metrics</p>
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <Zap size={12} color="#f59e0b" />
+                  <span style={{ fontSize: 11, color: "var(--muted)" }}>via PageSpeed Insights</span>
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                <ScorePill label="LCP"   value={data.lcp} good={data.good.lcp} />
+                <ScorePill label="TBT"   value={data.tbt} good={data.good.tbt} />
+                <ScorePill label="CLS"   value={data.cls} good={data.good.cls} />
+                <ScorePill label="FCP"   value={data.fcp} good={data.good.fcp} />
+                <ScorePill label="TTFB"  value={data.ttfb} good={data.good.ttfb} />
+                <ScorePill label="Speed Index" value={data.si} good={data.good.si} />
+              </div>
+            </div>
+          {/* ── On-Page Issues table — identical structure to original ────────── */}
+          <div style={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 12, overflow: "hidden" }}>
+            <div style={{ padding: "14px 20px", borderBottom: "1px solid var(--border)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <span style={{ fontSize: 14, fontWeight: 600, color: "var(--text)" }}>
+                Detected Issues
+              </span>
+              <Badge color="gray">{issues.length} issues</Badge>
+            </div>
+            {!issues.length && <p style={{ padding: 16 }}>No issues found in the completed checks.</p>}
+            {issues.map((issue, i) => (
+              <div className="seo-issue" key={i} style={{ padding: "14px 20px", borderBottom: i < issues.length - 1 ? "1px solid var(--border)" : "none", display: "flex", alignItems: "center", gap: 12 }}>
+                <div style={{ width: 8, height: 8, borderRadius: "50%", background: issue.type === "critical" ? "#ef4444" : issue.type === "warning" ? "#f59e0b" : "#6366f1", flexShrink: 0 }} />
+                <div style={{ flex: 1, textAlign: "left" }}>
+                  <p style={{ margin: 0, fontSize: 13, fontWeight: 600, color: "var(--text)" }}>{issue.title}</p>
+                  <p style={{ margin: "2px 0 0", fontSize: 11, color: "var(--muted)" }}>{issue.detail}</p>
+                  <p style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 6 }}>{issue.impact}</p>
+                  <p style={{ fontSize: 12, color: "#a5b4fc", marginTop: 4 }}>How to fix · {issue.solution}</p>
+                </div>
+                <Badge color={issue.type === "critical" ? "red" : issue.type === "warning" ? "orange" : "blue"}>{issue.type}</Badge>
               </div>
             ))}
           </div>
-        </div>
-
-        {/* Issues Summary */}
-        <div style={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 12, padding: 20 }}>
-          <p style={{ margin: "0 0 12px", fontSize: 12, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Issues Summary</p>
-          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span style={{ fontSize: 12, color: "#ef4444", display: "flex", alignItems: "center", gap: 5 }}><AlertCircle size={13} />Critical</span>
-              <span style={{ fontSize: 18, fontWeight: 700, color: "#ef4444", fontFamily: "'Sora', sans-serif" }}>{critical}</span>
-            </div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span style={{ fontSize: 12, color: "#f59e0b", display: "flex", alignItems: "center", gap: 5 }}><AlertCircle size={13} />Warnings</span>
-              <span style={{ fontSize: 18, fontWeight: 700, color: "#f59e0b", fontFamily: "'Sora', sans-serif" }}>{warnings}</span>
-            </div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span style={{ fontSize: 12, color: "#6366f1", display: "flex", alignItems: "center", gap: 5 }}><Info size={13} />Info</span>
-              <span style={{ fontSize: 18, fontWeight: 700, color: "#6366f1", fontFamily: "'Sora', sans-serif" }}>{info}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* ── Row 2 (real data only): Performance / Accessibility / Best Practices / Desktop Perf ─── */}
-      {data && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12, marginBottom: 16 }}>
-          <MiniGauge label="Performance"     score={data.perfScore}    />
-          <MiniGauge label="Accessibility"   score={data.a11yScore}    />
-          <MiniGauge label="Best Practices"  score={data.bpScore}      />
-          <MiniGauge label="Desktop Perf"    score={data.desktopPerf}  accent="#6366f1" />
-        </div>
+          <SeoDetails report={data} />
+        </>
       )}
-
-      {/* ── Row 3 (real data only): Core Web Vitals ──────────────────────── */}
-      {data && (
-        <div style={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 12, padding: "16px 20px", marginBottom: 16 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-            <p style={{ margin: 0, fontSize: 12, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Core Web Vitals (Mobile)</p>
-            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <Zap size={12} color="#f59e0b" />
-              <span style={{ fontSize: 11, color: "var(--muted)" }}>via PageSpeed Insights</span>
-            </div>
-          </div>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <ScorePill label="LCP"   value={data.lcp} good={data.good.lcp} />
-            <ScorePill label="TBT"   value={data.tbt} good={data.good.tbt} />
-            <ScorePill label="CLS"   value={data.cls} good={data.good.cls} />
-            <ScorePill label="FCP"   value={data.fcp} good={data.good.fcp} />
-            <ScorePill label="TTFB"  value={data.ttfb} good={data.good.ttfb} />
-            <ScorePill label="Speed Index" value={data.si} good={data.good.si} />
-          </div>
-        </div>
-      )}
-
-      {/* ── On-Page Issues table — identical structure to original ────────── */}
-      <div style={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 12, overflow: "hidden" }}>
-        <div style={{ padding: "14px 20px", borderBottom: "1px solid var(--border)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <span style={{ fontSize: 14, fontWeight: 600, color: "var(--text)" }}>
-            {data ? "Detected Issues" : "On-Page Issues"}
-          </span>
-          <Badge color="gray">{issues.length} issues</Badge>
-        </div>
-        {issues.map((issue, i) => (
-          <div key={i} style={{ padding: "14px 20px", borderBottom: i < issues.length - 1 ? "1px solid var(--border)" : "none", display: "flex", alignItems: "center", gap: 12 }}>
-            <div style={{ width: 8, height: 8, borderRadius: "50%", background: issue.type === "critical" ? "#ef4444" : issue.type === "warning" ? "#f59e0b" : "#6366f1", flexShrink: 0 }} />
-            <div style={{ flex: 1 }}>
-              <p style={{ margin: 0, fontSize: 13, fontWeight: 600, color: "var(--text)" }}>{issue.title}</p>
-              <p style={{ margin: "2px 0 0", fontSize: 11, color: "var(--muted)" }}>{issue.detail}</p>
-            </div>
-            <Badge color={issue.type === "critical" ? "red" : issue.type === "warning" ? "orange" : "blue"}>{issue.type}</Badge>
-          </div>
-        ))}
-      </div>
 
       {/* ── Empty state when no analysis yet ─────────────────────────────── */}
       {!data && !loading && !error && (

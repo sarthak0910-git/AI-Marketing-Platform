@@ -16,7 +16,7 @@ export default function Sidebar({ navItems, active, setActive, collapsed, setCol
           const isActive = active === key;
           return (
             <button key={key} onClick={() => setActive(key)} style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, padding: collapsed ? "10px 14px" : "9px 12px", borderRadius: 8, border: "none", background: isActive ? "#6366f122" : "transparent", color: isActive ? "#a5b4fc" : "var(--muted)", cursor: "pointer", marginBottom: 2, transition: "all 0.15s", justifyContent: collapsed ? "center" : "flex-start" }}
-              title={collapsed ? label : undefined}>
+              aria-label={label} title={collapsed ? label : undefined}>
               <Icon size={17} strokeWidth={isActive ? 2.2 : 1.8} style={{ flexShrink: 0 }} />
               {!collapsed && <span style={{ fontSize: 13, fontWeight: isActive ? 600 : 400, whiteSpace: "nowrap" }}>{label}</span>}
               {!collapsed && isActive && <ChevronRight size={12} style={{ marginLeft: "auto" }} />}

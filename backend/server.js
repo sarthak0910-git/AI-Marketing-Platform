@@ -32,6 +32,9 @@ app.use(express.json());
 app.use("/api/auth",    authRoutes);
 app.use("/api/content", contentRoutes);
 
+app.use("/api/insights", require("./routes/insights"));
+app.use("/api/keywords", require("./routes/keywords"));
+app.use("/api/seo", require("./routes/seo"));
 app.use("/api/records", require("./routes/records"));
 app.use("/api", (req, res) => res.sendStatus(404));
 
