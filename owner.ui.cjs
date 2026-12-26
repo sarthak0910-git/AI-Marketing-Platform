@@ -39,7 +39,7 @@ const { Owner, api } = bundle.exports;
 const { MemoryRouter } = require("react-router-dom");
 const { createRoot } = require("react-dom/client");
 test("render owner console with simulated service responses", async (t) => {
-  const el = document.querySelector("#root");
+  const el = dom.window.document.querySelector("#root");
   const root = createRoot(el);
   t.after(async () => {
     await act(async () => root.unmount());
@@ -92,7 +92,7 @@ test("render owner console with simulated service responses", async (t) => {
     el
       .querySelector("form")
       .dispatchEvent(
-        new window.Event("submit", { bubbles: true, cancelable: true }),
+        new dom.window.Event("submit", { bubbles: true, cancelable: true }),
       ),
   );
   assert.match(el.textContent, /Platform Overview/);
