@@ -1,5 +1,7 @@
 const mongoose = require("mongoose");
 const { AsyncLocalStorage } = require("node:async_hooks");
+const pending = new Set();
+const flush = () => Promise.all([...pending]);
 const context = new AsyncLocalStorage();
 const Event = mongoose.model(
   "PlatformEvent",
@@ -65,7 +67,7 @@ function observe(req, res, next) {
       !(area === "ga4" && operation === "report")
     )
       return;
-    Event.create({
+    const write = Event.create({
       actor,
       feature,
       action,
@@ -73,6 +75,8 @@ function observe(req, res, next) {
       ms: Date.now() - start,
       ...metrics,
     }).catch(() => console.error("Activity write failed"));
+    pending.add(write);
+    write.finally(() => pending.delete(write));
   });
   context.run(metrics, next);
 }
@@ -88,7 +92,15 @@ async function measure(fn) {
     m.output += o;
     const a = Number(process.env.GROQ_INPUT_USD_PER_MILLION),
       b = Number(process.env.GROQ_OUTPUT_USD_PER_MILLION);
-    if (a >= 0 && b >= 0 && result.usage)
+    if (
+      process.env.GROQ_INPUT_USD_PER_MILLION?.trim() &&
+      process.env.GROQ_OUTPUT_USD_PER_MILLION?.trim() &&
+      Number.isFinite(a) &&
+      Number.isFinite(b) &&
+      a >= 0 &&
+      b >= 0 &&
+      result.usage
+    )
       m.usd = (m.usd || 0) + (a * i + b * o) / 1e6;
     return result;
   } catch (e) {
@@ -96,4 +108,4 @@ async function measure(fn) {
     throw e;
   }
 }
-module.exports = { Event, measure, observe };
+module.exports = { Event, measure, observe, flush };

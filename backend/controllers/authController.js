@@ -108,7 +108,7 @@ const loginUser = async (req, res) => {
     await User.updateOne({_id:user._id},{$set:{lastLogin:new Date()}})
     res.locals.actor=String(user._id)
     const token = jwt.sign(
-      { id: user._id },
+      { id: user._id, jti:require("node:crypto").randomUUID() },
       process.env.JWT_SECRET,
       { expiresIn: "7d" }
     );

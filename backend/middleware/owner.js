@@ -23,6 +23,7 @@ const denied = (res) =>
 async function unlock(req, res) {
   const { password, code } = req.body || {};
   const secret = process.env.OWNER_TOTP_SECRET;
+  if (!owner(req.user.id)) return denied(res);
   if (!secret || !/^[A-Z2-7]{32,}$/.test(secret))
     return res
       .status(503)
