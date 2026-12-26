@@ -43,13 +43,13 @@ export function csv(rows){
   }).join(",")).join("\r\n");
 }
 
-export async function pdf(rows) {
+export async function pdf(rows,scope) {
   const {jsPDF}=await import("jspdf");
   const doc=new jsPDF();
   let y=20;
   function header(){
     doc.setFillColor(35,31,73).rect(0,0,210,15,"F");
-    doc.setTextColor(255).setFontSize(12).text("IGNITE AI    /    WEBSITE ANALYTICS",12,10);
+    doc.setTextColor(255).setFontSize(12).text(scope==="Platform"?"IGNITE AI    /    PLATFORM":"IGNITE AI    /    WEBSITE ANALYTICS",12,10);
     doc.setTextColor(35).setFontSize(10);
     y=24;
   }
@@ -66,9 +66,9 @@ export async function pdf(rows) {
   return doc;
 }
 
-export async function download(type,rows){
-  const filename="Ignite-GA4-"+rows[1][0]+"-"+rows[1][1];
-  if(type==="pdf") return (await pdf(rows)).save(filename+".pdf");
+export async function download(type,rows,scope="GA4"){
+  const filename="Ignite-"+scope+"-"+rows[1][0]+"-"+rows[1][1];
+  if(type==="pdf") return (await pdf(rows,scope)).save(filename+".pdf");
   const link=document.createElement("a");
   link.href=URL.createObjectURL(new Blob(["\uFEFF",csv(rows)],{type:"text/csv;charset=utf-8"}));
   link.download=filename+".csv";

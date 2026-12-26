@@ -1,0 +1,244 @@
+.owner {
+  background: #0c0d15;
+  color: #f6f5ff;
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  font: 14px/1.55 system-ui;
+  text-align: left;
+  color-scheme: dark;
+  --stroke: #2b2c40;
+}
+.owner * {
+  box-sizing: border-box;
+}
+.owner .shell7 {
+  max-width: 1550px;
+  margin: auto;
+  display: grid;
+  grid-template-columns: 215px minmax(0, 1fr);
+  min-height: 100%;
+}
+.owner aside {
+  background: #12131f;
+  border-right: 1px solid var(--stroke);
+  padding: 30px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.owner aside strong,
+.owner aside button,
+.owner a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+}
+.owner aside strong {
+  font-size: 21px;
+}
+.owner small,
+.owner p,
+.owner .log7 span {
+  color: #b0b2cb;
+  font-size: 13px;
+  white-space: pre-line;
+}
+.owner aside small {
+  margin: 15px 12px;
+  letter-spacing: 2px;
+  font-size: 10px;
+}
+.owner main {
+  padding: clamp(16px, 3vw, 44px);
+  min-width: 0;
+}
+.owner h1,
+.owner h3 {
+  font-family: inherit;
+  color: inherit;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+  margin: 10px 0 18px;
+  font-weight: 650;
+}
+.owner h1 {
+  font-size: clamp(24px, 3vw, 36px);
+}
+.owner h3 {
+  font-size: 16px;
+  text-transform: capitalize;
+}
+.owner button,
+.owner input {
+  padding: 10px 13px;
+  border-radius: 9px;
+  background: #202135;
+  color: #eeeefa;
+  border: 1px solid var(--stroke);
+  font: inherit;
+  cursor: pointer;
+  max-width: 100%;
+}
+.owner button:disabled {
+  opacity: 0.5;
+}
+.owner aside button,
+.owner .line > button {
+  background: transparent;
+  border-color: transparent;
+  color: #b8bad5;
+}
+.owner button:hover,
+.owner button.on {
+  background: #5445bd;
+  color: white;
+}
+.owner a {
+  color: #c1baff;
+  text-decoration: none;
+}
+.owner .filters,
+.owner .line {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.owner .line {
+  justify-content: space-between;
+}
+.owner section,
+.owner .unlock {
+  background: #181925;
+  border: 1px solid var(--stroke);
+  border-radius: 16px;
+  padding: 18px;
+  min-width: 0;
+  margin-bottom: 16px;
+  overflow-wrap: anywhere;
+}
+.owner section:fullscreen {
+  overflow: auto;
+}
+.owner .unlock {
+  display: grid;
+  gap: 16px;
+  max-width: 420px;
+  margin: 8vh auto;
+  padding: 32px;
+}
+.owner label input {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+}
+.owner .stats7,
+.owner .duo,
+.owner .ringGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 15px;
+}
+.owner .stats7 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.owner .stats7 b {
+  font-size: clamp(18px, 2vw, 30px);
+  display: block;
+  margin-top: 8px;
+}
+.owner .stats7 section {
+  background: linear-gradient(130deg, #222139, #161824);
+}
+.owner .ringGrid {
+  align-items: center;
+}
+.owner .ring {
+  width: 100%;
+  max-width: 195px;
+  aspect-ratio: 1;
+  border-radius: 100%;
+  display: grid;
+  place-items: center;
+  margin: auto;
+}
+.owner .ring b {
+  display: grid;
+  place-items: center;
+  background: #181925;
+  border-radius: 100%;
+  height: 70%;
+  width: 70%;
+  font-size: 18px;
+}
+.owner .bar {
+  margin: 12px 0;
+}
+.owner .bar > div + div {
+  margin-top: 7px;
+  background: #292b3c;
+  border-radius: 9px;
+}
+.owner .bar > div + div > div {
+  background: linear-gradient(90deg, #856dff, #41cbb5);
+  height: 7px;
+  border-radius: 9px;
+}
+.owner i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 5px;
+  border-radius: 3px;
+}
+.owner .person,
+.owner .log7 > div {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--stroke);
+}
+.owner .log7 {
+  max-height: 460px;
+  overflow: auto;
+}
+.owner .log7 > div {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr 1fr 40px;
+  gap: 10px;
+}
+.owner .recharts-wrapper {
+  font-size: 12px;
+}
+@media (max-width: 1100px) {
+  .owner .duo {
+    grid-template-columns: 1fr;
+  }
+  .owner .stats7 {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 760px) {
+  .owner .shell7 {
+    display: block;
+  }
+  .owner aside {
+    flex-direction: row;
+    overflow: auto;
+    padding: 8px;
+    white-space: nowrap;
+  }
+  .owner aside small,
+  .owner aside strong {
+    display: none;
+  }
+  .owner .log7 > div {
+    grid-template-columns: 1fr 1fr;
+  }
+  .owner .ringGrid {
+    grid-template-columns: 1fr;
+  }
+  .owner section {
+    padding: 12px;
+  }
+}
