@@ -167,6 +167,29 @@ test("source HTML, findings, recommendations input and multipage PDF", async () 
   assert.ok(doc.output().startsWith("%PDF"));
 });
 
+test("SEO parser preserves page metadata and ignores hidden content", () => {
+  const { extractPage } = require("./services/pageAudit");
+  const html = '<meta charset="utf-8"><title>Caf&#233;</title><base href="/shop/">' +
+    '<meta name="DESCRIPTION" content="Coffee"><meta name="viewport" content="width=device-width">' +
+    '<meta property="og:title" content="A"><meta property="og:description" content="B">' +
+    '<meta property="og:image" content="/cup.png"><link rel="alternate canonical" href="cup">' +
+    '<script type="application/ld+json">{"@type":"Product"}</script>' +
+    '<h2>Menu</h2><main><h1>Reusable <em>cup</em></h1><h2>Care</h2>' +
+    '<div hidden><h1>Hidden</h1><a href="/skip">Skip</a><img src="/skip"></div>' +
+    '<script>ignore this</script><img src="/cup.png?v=1"><a href="cup#top">Buy</a></main>';
+  const page = extractPage({ body: Buffer.from(html), url: new URL("https://example.org/"),
+    headers: {}, status: 200, hops: 0 });
+  assert.equal(page.title, "Caf\u00e9");
+  assert.equal(page.description, "Coffee");
+  assert.ok(page.schema && page.viewport && page.openGraph);
+  assert.deepEqual(page.topics, ["Reusable cup", "Care"]);
+  assert.equal(page.words, 5);
+  assert.equal(page.images, 1);
+  assert.deepEqual(page.altExamples, ["/cup.png"]);
+  assert.equal(page.canonical, "https://example.org/shop/cup");
+  assert.deepEqual(page.sample, [page.canonical]);
+});
+
 test("keyword intent, historical metrics and complete months only", () => {
   const { intent, change, completeMonths } = require("./services/keywordResearch");
   const { keywordMetrics } = require("./services/keywordMetrics");

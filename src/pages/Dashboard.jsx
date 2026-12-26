@@ -1,16 +1,17 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Search, BarChart2, PenTool, Users, Zap, Lightbulb, Globe, Share2 } from "lucide-react";
-import SEOModule from "./SEO";
-import KeywordModule from "./Keywords";
-import CompetitorModule from "./Competitors";
-import ContentModule from "./Content";
-import SocialModule from "./Social";
-import AnalyticsModule from "./Analytics";
-import AutomationModule from "./Automation";
-import RecommendationsModule from "./Recommendations";
 import Header from "../components/Header";
 import Sidebar from "../components/Sidebar";
+
+const SEOModule = lazy(() => import("./SEO"));
+const KeywordModule = lazy(() => import("./Keywords"));
+const CompetitorModule = lazy(() => import("./Competitors"));
+const ContentModule = lazy(() => import("./Content"));
+const SocialModule = lazy(() => import("./Social"));
+const AnalyticsModule = lazy(() => import("./Analytics"));
+const AutomationModule = lazy(() => import("./Automation"));
+const RecommendationsModule = lazy(() => import("./Recommendations"));
 
 // ─── NAVIGATION ──────────────────────────────────────────────────────────────
 
@@ -98,7 +99,9 @@ export default function Dashboard() {
 
           {/* Content */}
           <main key={active} style={{ flex: 1, overflowY: "auto", padding: 24 }}>
-            {views[active]}
+            <Suspense fallback={<p role="status">Loading...</p>}>
+              {views[active]}
+            </Suspense>
           </main>
         </div>
       </div>

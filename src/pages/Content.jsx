@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Target, Share2, FileText, Send, Loader, Sparkles, Bot } from "lucide-react";
 import api from "../services/api";
-import jsPDF from "jspdf";
 
 export default function ContentModule() {
   const [contentType, setContentType] = useState("blog");
@@ -55,9 +54,10 @@ export default function ContentModule() {
   };
 
 
-  const downloadPDF = () => {
+  const downloadPDF = async () => {
     if (!result) return;
 
+    const { jsPDF } = await import("jspdf");
     const doc = new jsPDF();
 
 

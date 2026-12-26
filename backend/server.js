@@ -48,7 +48,7 @@ if (isProd) {
 
   // React Router catch-all — must come AFTER all API routes
   app.get("/{*path}", (req, res) => {
-    res.sendFile(path.join(distPath, "index.html"));
+    res.sendFile("index.html", { root: distPath });
   });
 } else {
   // Dev: Vite runs on its own port; just keep a health-check route

@@ -2,7 +2,8 @@ const dns = require("node:dns").promises;
 const http = require("node:http");
 const https = require("node:https");
 const ip = require("ipaddr.js");
-const cheerio = require("cheerio");
+const { parse } = require("parse5");
+const { decodeBuffer } = require("encoding-sniffer");
 
 function publicURL(value) {
   const url = new URL(value);
@@ -45,53 +46,92 @@ async function readPage(value, signal, method = "GET", hops = 0, origin) {
 }
 
 function extractPage({ body, url, status, headers, hops }) {
-  const $ = cheerio.loadBuffer(body);
+  const root = parse(decodeBuffer(body));
   const clean = text => text.replace(/\s+/g, " ").trim();
-  const title = clean($("title").first().text());
+  const all = [], visible = [], primary = [];
+  let words = 0;
+  // Walk iteratively so deeply nested pages do not exhaust the JS call stack.
+  const stack = [{ node: root }];
+  while (stack.length) {
+    const { node, hidden, inBody, inMain } = stack.pop();
+    const tag = node.tagName;
+    const attrs = Object.fromEntries((node.attrs || []).map(a => [a.name, a.value]));
+    const skip = hidden || Object.hasOwn(attrs, "hidden") ||
+      ["script", "style", "noscript", "template"].includes(tag);
+    if (tag) {
+      const item = { tag, attrs, node };
+      all.push(item);
+      if (!skip) {
+        visible.push(item);
+        if (inMain && /^h[1-3]$/.test(tag)) primary.push(item);
+      }
+    } else if (node.nodeName === "#text" && inBody && !skip) {
+      words += node.value.match(/\S+/gu)?.length || 0;
+    }
+    for (let i = (node.childNodes?.length || 0) - 1; i >= 0; i--) {
+      stack.push({ node: node.childNodes[i], hidden: skip, inBody: inBody || tag === "body",
+        inMain: inMain || tag === "main" || tag === "article" });
+    }
+  }
+  const textOf = item => {
+    const pending = item ? [item.node] : [];
+    const parts = [];
+    while (pending.length) {
+      const n = pending.pop();
+      if (n.nodeName === "#text") parts.push(n.value);
+      if (n !== item.node && (["style","script","template","noscript"].includes(n.tagName) ||
+          n.attrs?.some(a => a.name === "hidden"))) continue;
+      for (let i = (n.childNodes?.length || 0)-1; i >= 0; i--) pending.push(n.childNodes[i]);
+    }
+    return parts.join("");
+  };
+  const title = clean(textOf(all.find(e => e.tag === "title")));
   if (/^\/(sorry|captcha)\b/i.test(url.pathname) || /^(just a moment|access denied|verify you are human|attention required)/i.test(title))
     throw new Error("Verification page");
-  const meta = selector => clean($(selector).first().attr("content") || "");
-  const description = meta('meta[name="description" i]');
-  const robots = $('meta[name="robots" i],meta[name="googlebot" i]').toArray()
-    .map(el => $(el).attr("content")).concat(headers["x-robots-tag"]).join(" ");
-  const base = URL.parse($("base[href]").attr("href") || "", url) || url;
-  const canonical = $('link[rel~="canonical" i]').attr("href");
+  const metas = all.filter(e => e.tag === "meta").map(e => e.attrs);
+  const meta = (name, field = "name") => clean(metas.find(a => a[field]?.toLowerCase() === name)?.content || "");
+  const description = meta("description");
+  const robots = metas.filter(a => /^(robots|googlebot)$/i.test(a.name))
+    .map(a => a.content).concat(headers["x-robots-tag"]).join(" ");
+  const base = URL.parse(all.find(e => e.tag === "base" && e.attrs.href !== undefined)?.attrs.href || "", url) || url;
+  const canonical = all.find(e => e.tag === "link" && /(?:^|\s)canonical(?:\s|$)/i.test(e.attrs.rel))?.attrs.href;
   const canonicalURL = canonical && URL.parse(canonical, base);
-  const schema = $('script[type="application/ld+json"]').toArray().some(el => {
-    try { const item = JSON.parse($(el).text()); return !!(item?.["@type"] || item?.["@graph"] || item?.[0]?.["@type"]); }
-    catch { return false; }
-  }) || !!$("[itemscope][itemtype],[typeof]").length;
-  $("script,style,noscript,template,[hidden]").remove();
+  const schema = all.some(({ tag, attrs, node }) => {
+    if (attrs.typeof !== undefined || (attrs.itemscope !== undefined && attrs.itemtype !== undefined)) return true;
+    if (tag !== "script" || attrs.type !== "application/ld+json") return false;
+    try {
+      const item = JSON.parse(textOf({node}));
+      return !!(item?.["@type"] || item?.["@graph"] || item?.[0]?.["@type"]);
+    } catch { return false; }
+  });
   const links = new Set();
-  $("a[href]").each((_, el) => {
-    const href = $(el).attr("href").trim();
-    if (!href || href.startsWith("#")) return;
+  for (const {tag, attrs} of visible) {
+    if (tag !== "a") continue;
+    const href = attrs.href?.trim();
+    if (!href || href.startsWith("#")) continue;
     const link = URL.parse(href, base);
-    if (!link || !/^https?:$/.test(link.protocol) || link.username || link.password) return;
+    if (!link || !/^https?:$/.test(link.protocol) || link.username || link.password) continue;
     link.hash = "";
     links.add(link.href);
-  });
+  }
   const internal = [...links].filter(link => new URL(link).origin === url.origin);
-  const headingText = nodes => nodes.slice(0,40).toArray()
-    .map(el => clean($(el).text()).slice(0,120)).filter(Boolean);
-  const missing = $("img:not([alt])");
+  const headings = visible.filter(e => /^h[1-6]$/.test(e.tag));
+  const topics = primary.length ? primary : headings.filter(e => /^h[1-3]$/.test(e.tag));
+  const images = visible.filter(e => e.tag === "img");
+  const missing = images.filter(e => e.attrs.alt === undefined);
   return {
     title: title.slice(0,500), titleLength: title.length,
     description: description.slice(0,800), descriptionLength: description.length,
-    topics: $("main h1,main h2,main h3,article h1,article h2,article h3").length
-      ? headingText($("main h1,main h2,main h3,article h1,article h2,article h3"))
-      : headingText($("h1,h2,h3")),
-    headings: [1,2,3,4,5,6].map(n => $("h"+n).length),
-    h1: clean($("h1").first().text()).slice(0,300),
-    words: $("body").find("*").addBack().contents().toArray()
-      .reduce((n, node) => n + (node.type === "text" ? node.data.match(/\S+/gu)?.length || 0 : 0), 0),
-    images: $("img").length, missingAlt: missing.length,
-    altExamples: missing.slice(0,3).toArray().map(el => ($(el).attr("src") || "").split("?")[0].slice(0,100)),
+    topics: topics.slice(0,40).map(e => clean(textOf(e)).slice(0,120)).filter(Boolean),
+    headings: [1,2,3,4,5,6].map(n => headings.filter(e => e.tag === "h"+n).length),
+    h1: clean(textOf(headings.find(e => e.tag === "h1"))).slice(0,300),
+    words, images: images.length, missingAlt: missing.length,
+    altExamples: missing.slice(0,3).map(e => (e.attrs.src || "").split("?")[0].slice(0,100)),
     internal: internal.length, external: links.size - internal.length,
     sample: internal.filter(link => link !== url.href && !new URL(link).search && link.length < 300).slice(0,5),
     canonical: canonicalURL && /^https?:$/.test(canonicalURL.protocol) ? canonicalURL.href.slice(0,500) : "",
-    viewport: /width\s*=\s*device-width/i.test(meta('meta[name="viewport" i]')),
-    schema, openGraph: ["title","description","image"].every(k => !!meta('meta[property="og:'+k+'"]')),
+    viewport: /width\s*=\s*device-width/i.test(meta("viewport")),
+    schema, openGraph: ["title","description","image"].every(k => !!meta("og:"+k, "property")),
     noindex: /\b(noindex|none)\b/i.test(robots),
     status, redirects: hops, finalUrl: url.href,
   };
