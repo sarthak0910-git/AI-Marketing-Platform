@@ -62,10 +62,10 @@ async function fetchReports(property,access,range) {
   return normalize(reports,range);
 }
 
-async function recommend(summary) {
+async function recommend(summary,currency) {
   const ai=require("./aiService");
-  return ai.generateAIContent(JSON.stringify(summary),{
-    system:"Give two concise marketing experiments based only on these GA4 totals. Cite the observed metrics. bounceRate is a fraction. Do not infer trends, causes or unconfigured tracking. Plain text under 90 words."
+  return ai.generateAIContent(JSON.stringify({...summary,currency}),{
+    system:"Give two concise marketing experiments based only on these GA4 totals. Cite the observed metrics. bounceRate is a fraction. Use only the supplied ISO currency. Never infer individual users or non-purchasing segments from key events. Do not infer trends, causes or unconfigured tracking. Plain text under 90 words."
   });
 }
 module.exports={dateRange,fetchReports,normalize,recommend};

@@ -131,7 +131,7 @@ async function report(req,res) {
   if(req.method==="GET") return res.json(data);
   if(!data.summary?.sessions) return res.status(422).json({message:"Waiting for session data."});
   try {
-    const advice=await reports.recommend(data.summary);
+    const advice=await reports.recommend(data.summary,data.currency);
     if(!advice?.trim()) throw Error();
     res.json({advice});
   } catch {res.status(502).json({message:"AI recommendations unavailable. Retry later."});}
