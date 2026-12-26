@@ -22,4 +22,3 @@ Run from the root. The temporary test packages are outside the application. Mong
     npm.cmd run lint
     npm.cmd run build
     node --test backend/platform.test.js src/services/pageSpeed.test.js backend/admin.integration.js owner.ui.cjs
-
