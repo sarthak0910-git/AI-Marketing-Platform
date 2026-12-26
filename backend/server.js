@@ -27,6 +27,12 @@ const corsOptions = isProd
 
 app.use(cors(corsOptions));
 app.use(express.json());
+const {owner,limit,gate,unlock}=require("./middleware/owner")
+const {protect}=require("./middleware/authMiddleware")
+app.use("/api/admin", (req,res,next)=>{res.set("Cache-Control","no-store");next()},protect)
+app.get("/api/admin/access",(req,res)=>res.json({owner:owner(req.user.id)}))
+app.post("/api/admin/unlock",limit(6),unlock)
+app.use("/api/admin",gate)
 
 // ─── API ROUTES ──────────────────────────────────────────────────────────────
 app.use("/api/auth",    authRoutes);

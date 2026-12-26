@@ -4,7 +4,9 @@ const connectDB = async () => {
   try {
     console.log("Connecting...");
 
-    await mongoose.connect(process.env.MONGO_URI, {
+    const prod=process.env.NODE_ENV==="production";
+    await mongoose.connect(prod ? process.env.MONGO_URI : (process.env.DEV_MONGO_URI || process.env.MONGO_URI), {
+      ...(!prod && {dbName:"ignite_admin_dev"}),
       serverSelectionTimeoutMS: 5000,
     });
 

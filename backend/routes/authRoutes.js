@@ -12,7 +12,7 @@ const { protect } = require("../middleware/authMiddleware");
 
 // Register Route
 router.post("/register", registerUser);
-router.post("/login", loginUser);
+router.post("/login", require("../middleware/owner").limit(12), loginUser);
 router.get("/profile", protect, getProfile);
 
 module.exports = router;
