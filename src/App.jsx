@@ -2,6 +2,25 @@ import { Routes, Route, Navigate } from "react-router-dom";
 import Login from "./pages/login";
 import Signup from "./pages/signup";
 import Dashboard from "./pages/Dashboard";
+import api from "./services/api";
+import { lazy, Suspense, useState, useEffect } from "react";
+const Owner = lazy(() => import("./pages/Owner"));
+function Home({ workspace = false }) {
+  const [owner, setOwner] = useState(null);
+  useEffect(() => {
+    const c = new AbortController();
+    api
+      .get("/admin/access", { signal: c.signal })
+      .then((r) => setOwner(r.data.owner))
+      .catch(() => {
+        if (!c.signal.aborted) setOwner(false);
+      });
+    return () => c.abort();
+  }, []);
+  if (owner === null) return <p>Opening Ignite AI…</p>;
+  if (owner && !workspace) return <Navigate replace to="/admin" />;
+  return <Dashboard owner={owner} />;
+}
 import ProtectedRoute from "./components/ProtectedRoute";
 
 /**
@@ -24,6 +43,24 @@ export default function App() {
   return (
     <Routes>
       <Route
+        path="/workspace"
+        element={
+          <ProtectedRoute>
+            <Home workspace />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin"
+        element={
+          <ProtectedRoute>
+            <Suspense fallback={<p>Opening console…</p>}>
+              <Owner />
+            </Suspense>
+          </ProtectedRoute>
+        }
+      />
+      <Route
         path="/login"
         element={
           <PublicRoute>
@@ -43,7 +80,7 @@ export default function App() {
         path="/"
         element={
           <ProtectedRoute>
-            <Dashboard />
+            <Home />
           </ProtectedRoute>
         }
       />

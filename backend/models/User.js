@@ -2,6 +2,9 @@ const mongoose = require("mongoose");
 
 const userSchema = new mongoose.Schema(
   {
+    suspended: {type:Boolean,default:false},
+    otpStep: {type:Number,select:false},
+    lastLogin: Date,
     name: {
       type: String,
       required: true,

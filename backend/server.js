@@ -27,6 +27,13 @@ const corsOptions = isProd
 
 app.use(cors(corsOptions));
 app.use(express.json());
+app.use("/api",require("./services/telemetry").observe)
+const {owner,limit,gate,unlock}=require("./middleware/owner")
+const {protect}=require("./middleware/authMiddleware")
+app.use("/api/admin", (req,res,next)=>{res.set("Cache-Control","no-store");next()},protect)
+app.get("/api/admin/access",(req,res)=>res.json({owner:owner(req.user.id)}))
+app.post("/api/admin/unlock",limit(6),unlock)
+app.use("/api/admin",gate,require("./routes/admin"))
 
 // ─── API ROUTES ──────────────────────────────────────────────────────────────
 app.use("/api/auth",    authRoutes);
@@ -35,6 +42,7 @@ app.use("/api/content", contentRoutes);
 app.use("/api/insights", require("./routes/insights"));
 app.use("/api/keywords", require("./routes/keywords"));
 app.use("/api/seo", require("./routes/seo"));
+app.use("/api/ga4", require("./routes/ga4"));
 app.use("/api/records", require("./routes/records"));
 app.use("/api", (req, res) => res.sendStatus(404));
 

@@ -100,6 +100,12 @@ test("social draft automation, owner-only edits, pause and activity counts", asy
   });
   t.mock.method(Record,"aggregate",async pipeline=>{
     assert.equal(String(pipeline[0].$match.owner), owner);
+    if (pipeline[1].$facet) {
+      const range = pipeline[0].$match.createdAt;
+      assert.equal(range.$gte.toISOString(),"2024-02-22T00:00:00.000Z");
+      assert.equal(range.$lt.toISOString(),"2024-03-07T00:00:00.000Z");
+      return [{daily:[],recent:[]}];
+    }
     return [{_id:"posts",count:1}];
   });
   const server=require("./server").listen(0,"127.0.0.1");
@@ -122,6 +128,10 @@ test("social draft automation, owner-only edits, pause and activity counts", asy
   assert.equal(post.data.owner,undefined);
   assert.equal((await send("records/workflows/"+rule._id,"PATCH",{active:false})).status,200);
   assert.equal((await run()).drafts,0);
+  const history = "records/summary/history?start=2024-02-29&end=";
+  assert.deepEqual(await (await send(history+"2024-03-06","GET")).json(),{daily:[],recent:[]});
+  for (const end of ["2024-02-30","2024-02-28","bad"])
+    assert.equal((await send(history+end,"GET")).status,400);
   assert.equal((await send("records/summary/activity","GET")).status,200);
 });
 
@@ -286,4 +296,112 @@ test("insights use selected account records, validate plans and persist task tra
   const ask={id:report.id,question:"Which page?"};
   assert.equal((await request(stranger,"/chat",ask)).status,404);
   assert.equal((await (await request(owner,"/chat",ask)).json()).text,"example.org/");
+});
+
+test("GA4 owner isolation, consent, replay, property validation and disconnect", async t=>{
+  const app = require("./server");
+  const mongoose = require("mongoose");
+  const Flow = mongoose.model("AnalyticsFlow"), Link = mongoose.model("AnalyticsLink");
+  const config = {GA4_CLIENT_ID:"test",GA4_CLIENT_SECRET:"test",GA4_TOKEN_KEY:Buffer.alloc(32,1).toString("base64")};
+  for (const [key,value] of Object.entries(config)) {
+    const old = process.env[key];
+    t.after(()=>{if(old===undefined) delete process.env[key]; else process.env[key]=old;});
+    process.env[key]=value;
+  }
+  let flow, link;
+  t.mock.method(require("./models/User"),"exists",async()=>true);
+  t.mock.method(Flow,"create",async row=>{flow=row;});
+  t.mock.method(Flow,"findOneAndDelete",async q=>{
+    if(flow?._id!==q._id) return null;
+    const row=flow; flow=null; return row;
+  });
+  t.mock.method(Flow,"deleteMany",async()=>{});
+  t.mock.method(Link,"findById",async id=>link?._id===id?link:null);
+  t.mock.method(Link,"deleteOne",async q=>{if(link._id===q._id) link=null;});
+  t.mock.method(Link,"updateOne",async(q,u)=>{
+    link={...link,_id:q._id,...u.$set};
+    return {matchedCount:1};
+  });
+  const request=global.fetch;
+  t.mock.method(global,"fetch",async(url,opts)=>{
+    if(String(url).includes("accountSummaries")) return Response.json({accountSummaries:[{propertySummaries:[{property:"properties/123",displayName:"Store"}]}]});
+    if(opts.body.has("refresh_token")) assert.equal(opts.body.get("refresh_token"),"test-refresh");
+    return Response.json({access_token:"test-access",refresh_token:"test-refresh",scope:"https://www.googleapis.com/auth/analytics.readonly"});
+  });
+  const server=app.listen(0,"127.0.0.1");
+  t.after(()=>server.close());
+  await once(server,"listening");
+  const base="http://127.0.0.1:"+server.address().port+"/api/ga4";
+  const send=(path,method="GET",id="a".repeat(24),property)=>request(base+path,{method,
+    headers:{Authorization:"Bearer "+jwt.sign({id},process.env.JWT_SECRET),"Content-Type":"application/json"},
+    body:property?JSON.stringify({id:property}):undefined});
+  assert.equal((await request(base)).status,401);
+  const start=await send("/connect","POST");
+  const cookie=start.headers.get("set-cookie").split(";")[0];
+  const url=new URL((await start.json()).url);
+  assert.equal(url.searchParams.get("code_challenge_method"),"S256");
+  const callback=async c=>(await request(base+"/callback?code=example&state="+url.searchParams.get("state"),{redirect:"manual",headers:{cookie:c}})).headers.get("location");
+  assert.equal(await callback("ga4flow=wrong"),"/?ga4=failed");
+  assert.equal(await callback(cookie),"/?ga4=linked");
+  assert.notEqual(link.token,"test-refresh");
+  assert.equal(await callback(cookie),"/?ga4=failed");
+  assert.equal((await send("/properties","GET","b".repeat(24))).status,404);
+  assert.equal((await (await send("/properties")).json())[0].name,"Store");
+  assert.equal((await send("/property","PUT",undefined,"properties/999")).status,403);
+  assert.equal((await send("/property","PUT",undefined,"properties/123")).status,204);
+  assert.deepEqual(await (await send("")).json(),{configured:true,linked:true,property:"properties/123"});
+  const query="/report?start=2026-01-01&end=2026-01-07&property=properties/";
+  assert.equal((await send(query+"999")).status,409);
+  assert.equal((await send(query+"123","GET","b".repeat(24))).status,409);
+  t.mock.method(require("./services/ga4Reports"),"fetchReports",async property=>{
+    assert.equal(property,"properties/123");
+    return {summary:null};
+  });
+  assert.deepEqual(await (await send(query+"123")).json(),{summary:null});
+  assert.equal((await send("","DELETE")).status,204);
+  assert.equal(link,null);
+});
+
+test("GA4 validates custom dates and preserves unavailable metrics",()=>{
+  const {dateRange,normalize}=require("./services/ga4Reports");
+  assert.equal(dateRange("2026-02-29","2026-03-01"),null);
+  assert.equal(dateRange("2026-02-01","2026-01-01"),null);
+  assert.equal(dateRange("2024-01-01","2025-01-01"),null);
+  const r=normalize(Array.from({length:7},()=>({})),dateRange("2024-02-29","2024-02-29"));
+  assert.equal(r.summary,null);
+  assert.deepEqual(r.daily,[]);
+});
+
+test("GA4 batch report mapping, aggregate-only AI and safe exports",async t=>{
+  const {dateRange,fetchReports,recommend}=require("./services/ga4Reports");
+  const {reportRows,csv,pdf}=await import("../src/services/ga4Export.js");
+  const range=dateRange("2026-01-01","2026-01-31");
+  const sizes=[];
+  t.mock.method(global,"fetch",async(url,options)=>{
+    assert.match(url,/properties\/123:batchRunReports$/);
+    const {requests}=JSON.parse(options.body);
+    sizes.push(requests.length);
+    return Response.json({reports:requests.map(q=>{
+      assert.deepEqual(q.dateRanges,[range]);
+      const dim=q.dimensions?.[0].name;
+      return {metadata:{currencyCode:"INR"},rows:[{
+        dimensionValues:[{value:dim==="date"?"20260103":"=unsafe"}],
+        metricValues:q.metrics.map(m=>({value:m.name==="bounceRate"?"0.325":"7"}))
+      }]};
+    })});
+  });
+  const r=await fetchReports("properties/123","test",range);
+  assert.deepEqual(sizes,[5,2]);
+  assert.equal(r.summary.totalUsers,7);
+  assert.equal(r.daily[0].sessions,7);
+  assert.equal(r.pages[0].screenPageViews,7);
+  assert.equal(r.cities[0].sessions,7);
+  t.mock.method(require("./services/aiService"),"generateAIContent",async prompt=>{
+    assert.deepEqual(JSON.parse(prompt),r.summary);
+    return "Review conversions";
+  });
+  const rows=reportRows(r,"Test",await recommend(r.summary));
+  assert.ok(csv(rows).includes("32.5%"));
+  assert.ok(csv(rows).includes("'=unsafe"));
+  assert.ok((await pdf(rows)).output().startsWith("%PDF"));
 });

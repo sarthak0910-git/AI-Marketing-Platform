@@ -27,7 +27,7 @@ const navItems = [
 ];
 
 // ─── DASHBOARD ────────────────────────────────────────────────────────────────
-export default function Dashboard() {
+export default function Dashboard({owner}) {
   const navigate = useNavigate();
   const [active, setActive] = useState("analytics");
   const [collapsed, setCollapsed] = useState(() => window.innerWidth < 760 || localStorage.getItem("compactNav") === "yes");
@@ -100,6 +100,7 @@ export default function Dashboard() {
           {/* Content */}
           <main key={active} style={{ flex: 1, overflowY: "auto", padding: 24 }}>
             <Suspense fallback={<p role="status">Loading...</p>}>
+              {owner && <a href="/admin" style={{display:"inline-block",color:"#afa4ff",marginBottom:16}}>← Owner console</a>}
               {views[active]}
             </Suspense>
           </main>

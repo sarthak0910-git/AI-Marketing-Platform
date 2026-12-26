@@ -8,7 +8,7 @@ const registerUser = async (req, res) => {
     const { name, email, password } = req.body;
 
     // Check all fields
-    if (!name || !email || !password) {
+    if (typeof name!=="string" || !name.trim() || typeof email!=="string" || !email.trim() || !password) {
       return res.status(400).json({
         success: false,
         message: "Please fill all fields",
@@ -51,6 +51,7 @@ const registerUser = async (req, res) => {
       }
     );
 
+    res.locals.actor=String(user._id)
     res.status(201).json({
       success: true,
       message: "User registered successfully",
@@ -77,7 +78,7 @@ const loginUser = async (req, res) => {
     const { email, password } = req.body;
 
     // Check fields
-    if (!email || !password) {
+    if (typeof email!=="string" || !email || typeof password!=="string" || !password) {
       return res.status(400).json({
         success: false,
         message: "Please fill all fields",
@@ -87,7 +88,7 @@ const loginUser = async (req, res) => {
     // Find user
     const user = await User.findOne({ email });
 
-    if (!user) {
+    if (!user || user.suspended) {
       return res.status(401).json({
         success: false,
         message: "Invalid email or password",
@@ -104,9 +105,10 @@ const loginUser = async (req, res) => {
       });
     }
 
-    // Generate JWT
+    await User.updateOne({_id:user._id},{$set:{lastLogin:new Date()}})
+    res.locals.actor=String(user._id)
     const token = jwt.sign(
-      { id: user._id },
+      { id: user._id, jti:require("node:crypto").randomUUID() },
       process.env.JWT_SECRET,
       { expiresIn: "7d" }
     );
