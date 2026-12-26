@@ -13,6 +13,32 @@ router.get("/summary/activity", async (req, res) => {
   res.json({activity});
 });
 
+router.get("/summary/history", async (req, res) => {
+  const { start, end } = req.query;
+  const validDay = value => typeof value === "string" && /^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)
+    && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0,10) === value;
+  if (!validDay(start) || !validDay(end) || end < start || end > new Date().toISOString().slice(0,10))
+    return res.status(400).json({ message: "Invalid UTC date range" });
+
+  const from = Date.parse(start);
+  const until = Date.parse(end) + 86400000;
+  const owner = Record.schema.path("owner").cast(req.user.id);
+  const [report] = await Record.aggregate([
+    { $match: { owner, createdAt: { $gte: new Date(from - (until - from)), $lt: new Date(until) } } },
+    { $facet: {
+      daily: [
+        { $group: { _id: { day: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt" } }, kind: "$kind" }, count: { $sum: 1 } } }
+      ],
+      recent: [
+        { $match: { createdAt: { $gte: new Date(from) } } },
+        { $sort: { createdAt: -1 } }, { $limit: 8 },
+        { $project: { kind: 1, createdAt: 1 } }
+      ]
+    } }
+  ]);
+  res.json(report);
+});
+
 router.get("/:kind", async (req, res) => {
   const { kind } = req.params;
   if (!Record.schema.path("kind").enumValues.includes(kind)) return res.sendStatus(404);
