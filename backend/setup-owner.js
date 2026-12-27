@@ -30,6 +30,17 @@ async function setup() {
       suspended: { $ne: true },
     }).select("_id");
     if (!account) return console.log("Sign up in the local workspace first.");
+    if (!process.argv.includes("--totp")) {
+      fs.appendFileSync(
+        file,
+        "\nOWNER_USER_ID=" + account.id + "\nLOCAL_OWNER_PASSWORD_ONLY=true\n",
+        { mode: 0o600 },
+      );
+      console.log(
+        "Local owner configured. Restart the backend and sign in again.",
+      );
+      return;
+    }
     const secret = new OTPAuth.Secret({ size: 20 });
     console.log(
       "Private setup key for your authenticator (time based, SHA1, 6 digits, 30 seconds). Keep it offline and do not share:",

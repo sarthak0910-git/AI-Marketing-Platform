@@ -6,6 +6,7 @@ async function generateContent(req, res) {
   if (typeof prompt !== "string" || !prompt.trim()) return res.sendStatus(400);
   try {
     const content = await ai.generateAIContent(prompt);
+    res.locals.generatedType=["blog","email","social","ad"].includes(contentType)?contentType:"other"
     let saved = true;
     try {
       await Record.create({ owner: req.user.id, kind: "content", data: { topic, contentType, content } });

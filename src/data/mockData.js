@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import api from "../services/api";
 
-export function usePlanner(kind) {
+export function usePlanner(kind,visible=true) {
   const [items, setItems] = useState([]);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   useEffect(() => {
+    if(!visible)return;
     const controller = new AbortController();
     api.get("/records/" + kind, { signal: controller.signal })
       .then(({ data }) => {
@@ -17,7 +18,7 @@ export function usePlanner(kind) {
       })
       .finally(() => { if (!controller.signal.aborted) setBusy(false); });
     return () => controller.abort();
-  }, [kind]);
+  }, [kind,visible]);
 
   async function save(values, id) {
     setBusy(true);

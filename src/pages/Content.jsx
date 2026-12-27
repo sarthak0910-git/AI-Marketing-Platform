@@ -30,7 +30,7 @@ export default function ContentModule() {
 
     setLoading(true);
     setNotice("");
-    setResult(null);
+    // Keep the last successful output until the next one arrives.
     setError(null);
 
     try {
@@ -87,6 +87,7 @@ export default function ContentModule() {
       <div style={{ display: "flex", gap: 12, marginBottom: 20 }}>
         <input disabled={loading} value={topic} onChange={e => setTopic(e.target.value)} onKeyDown={e => e.key === "Enter" && generate()} placeholder={`Enter a topic or product for ${types.find(t => t.key === contentType)?.label.toLowerCase()}…`}
           style={{ flex: 1, padding: "12px 16px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--card)", color: "var(--text)", fontSize: 14, outline: "none" }} />
+        {(topic || result) && <button type="button" disabled={loading} onClick={()=>{setTopic("");setResult(null);setResultTopic("");setError(null);setNotice("")}} style={{background:"transparent",color:"var(--text)",border:"1px solid var(--border)",borderRadius:10,padding:12,cursor:"pointer"}}>Clear</button>}
         <button onClick={generate} disabled={loading || !topic.trim()} style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 24px", borderRadius: 10, border: "none", background: loading ? "#4f46e566" : "#6366f1", color: "#fff", fontSize: 14, fontWeight: 600, cursor: loading || !topic.trim() ? "not-allowed" : "pointer", opacity: !topic.trim() ? 0.5 : 1, transition: "all 0.15s" }}>
           {loading ? <><Loader size={15} style={{ animation: "spin 1s linear infinite" }} />Generating…</> : <><Sparkles size={15} />Generate</>}
         </button>

@@ -17,8 +17,8 @@ const platformColors = {
   Hash: "#e1306c",
   Globe: "#1877f2",
 };
-export default function SocialModule() {
-  const { items: scheduledPosts, busy, error, save } = usePlanner("posts");
+export default function SocialModule({visible=true}) {
+  const { items: scheduledPosts, busy, error, save } = usePlanner("posts",visible);
   const [editing, setEditing] = useState(null);
   const [month, setMonth] = useState(new Date());
   const year = month.getFullYear(), index = month.getMonth();
@@ -44,7 +44,7 @@ export default function SocialModule() {
           {["queue", "calendar"].map(v => (
             <button key={v} onClick={() => setView(v)} style={{ padding: "7px 16px", borderRadius: 8, border: "1px solid", borderColor: view === v ? "#6366f1" : "var(--border)", background: view === v ? "#6366f133" : "transparent", color: view === v ? "#a5b4fc" : "var(--muted)", fontSize: 12, cursor: "pointer", fontWeight: view === v ? 600 : 400, textTransform: "capitalize" }}>{v}</button>
           ))}
-          <button disabled={busy} onClick={() => setEditing({})} style={{ padding: "7px 16px", borderRadius: 8, border: "1px solid var(--border)", background: "#6366f1", color: "#fff", fontSize: 12, cursor: "pointer", fontWeight: 600, display: "flex", alignItems: "center", gap: 5 }}><Plus size={13} />New Post</button>
+          <button disabled={busy||!!editing} onClick={() => setEditing({})} style={{ padding: "7px 16px", borderRadius: 8, border: "1px solid var(--border)", background: "#6366f1", color: "#fff", fontSize: 12, cursor: "pointer", fontWeight: 600, display: "flex", alignItems: "center", gap: 5 }}><Plus size={13} />New Post</button>
         </div>
       </div>
       {error && <p role="alert">{error}</p>}
@@ -80,7 +80,7 @@ export default function SocialModule() {
                 <p style={{ margin: "0 0 6px", fontSize: 13, color: "var(--text-dim)", lineHeight: 1.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{post.content}</p>
                 <span style={{ fontSize: 11, color: "var(--muted)", display: "flex", alignItems: "center", gap: 4 }}><Clock size={11} />{isNaN(Date.parse(post.time)) ? post.time : new Date(post.time).toLocaleString()}</span>
               </div>
-              <button disabled={busy} aria-label="Edit post" onClick={()=>setEditing(post)} style={{ padding: "5px 8px", borderRadius: 6, border: "1px solid var(--border)", background: "transparent", color: "var(--muted)", cursor: "pointer" }}><MoreHorizontal size={14} /></button>
+              <button disabled={busy||!!editing} aria-label="Edit post" onClick={()=>setEditing(post)} style={{ padding: "5px 8px", borderRadius: 6, border: "1px solid var(--border)", background: "transparent", color: "var(--muted)", cursor: "pointer" }}><MoreHorizontal size={14} /></button>
             </div>
           ))}
         </div>
@@ -101,9 +101,9 @@ export default function SocialModule() {
               if(day<1 || day>days) return <div key={i}/>;
               return (
                 <div key={i} className="plan-day" aria-current={isToday ? "date" : undefined}
-                  ><button onClick={()=>setEditing({time:date.toISOString()})}>{day} +
+                  ><button disabled={!!editing} onClick={()=>setEditing({time:date.toISOString()})}>{day} +
                   </button>
-                  {posts.map(post=><button key={post.id} title={post.content} onClick={()=>setEditing(post)}>
+                  {posts.map(post=><button disabled={!!editing} key={post.id} title={post.content} onClick={()=>setEditing(post)}>
                     {networks[post.platform]} · {post.content.slice(0,30)}
                   </button>)}
                 </div>

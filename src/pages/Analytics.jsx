@@ -23,15 +23,16 @@ function Change({value,previous}) {
   </small>;
 }
 
-function Report({start,end}) {
+function Report({start,end,visible}) {
   const [data,setData] = useState(null);
   useEffect(()=>{
+    if(!visible)return;
     const controller = new AbortController();
     api.get("/records/summary/history",{params:{start,end},signal:controller.signal})
       .then(r=>{if(!controller.signal.aborted) setData(r.data);})
       .catch(()=>{if(!controller.signal.aborted) setData(false);});
     return ()=>controller.abort();
-  },[start,end]);
+  },[start,end,visible]);
   if(data===null) return <p role="status">Loading activity...</p>;
   if(!data) return <p role="alert">Could not load activity. Refresh to retry.</p>;
 
@@ -87,8 +88,9 @@ function Report({start,end}) {
   </>;
 }
 
-export default function AnalyticsModule() {
+export default function AnalyticsModule({visible=true}) {
   const [website,setWebsite] = useState(()=>new URLSearchParams(location.search).has("ga4"));
+  const [opened,markOpened]=useState(website);
   const [preset,setPreset] = useState(30);
   const [range,setRange] = useState(()=>period(30));
   const {start,end} = range;
@@ -96,9 +98,10 @@ export default function AnalyticsModule() {
     <h2>Analytics Dashboard</h2>
     <div className="planner">
       <button aria-pressed={!website} onClick={()=>setWebsite(false)}>My Activity</button>
-      <button aria-pressed={website} onClick={()=>setWebsite(true)}>Website Analytics</button>
+      <button aria-pressed={website} onClick={()=>{markOpened(true);setWebsite(true)}}>Website Analytics</button>
     </div>
-    {website ? <GoogleAnalytics/> : <>
+    <div hidden={!website}>{opened && <GoogleAnalytics/>}</div>
+    <div hidden={website}>
       <div className="planner">
         {[7,30,90,0].map(n=><button key={n} aria-pressed={preset===n} onClick={()=>{
           setPreset(n);
@@ -108,8 +111,8 @@ export default function AnalyticsModule() {
           value={range[key]} onChange={e=>setRange({...range,[key]:e.target.value})}/>)}
       </div>
       {start && end && start>="1000-01-01" && start<=end && end<=today() && end.length===10 && start.length===10
-        ? <Report key={start+end} start={start} end={end}/>
+        ? <Report visible={visible&&!website} key={start+end} start={start} end={end}/>
         : <p role="alert">Choose a valid start and end date through today (UTC).</p>}
-    </>}
+    </div>
   </section>;
 }

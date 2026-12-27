@@ -8,6 +8,7 @@ const dom = new JSDOM('<div id="root"></div>', {
   url: "http://localhost/admin",
 });
 Object.assign(globalThis, {
+  location: dom.window.location,
   window: dom.window,
   document: dom.window.document,
   localStorage: dom.window.localStorage,
@@ -22,11 +23,12 @@ Object.assign(globalThis, {
 const source = buildSync({
   stdin: {
     contents:
-      'export {default as Owner} from "./src/pages/Owner.jsx";export {default as api} from "./src/services/api.js"',
+      'export {default as App} from "./src/App.jsx";export {default as api} from "./src/services/api.js"',
     resolveDir: process.cwd(),
   },
   write: false,
   bundle: true,
+  define: { "import.meta.env": "{}" },
   jsx: "automatic",
   packages: "external",
   platform: "node",
@@ -35,7 +37,7 @@ const source = buildSync({
 }).outputFiles[0].text;
 const bundle = { exports: {} };
 new Function("require", "module", source)(require, bundle);
-const { Owner, api } = bundle.exports;
+const { App, api } = bundle.exports;
 const { MemoryRouter } = require("react-router-dom");
 const { createRoot } = require("react-dom/client");
 test("render owner console with simulated service responses", async (t) => {
@@ -45,16 +47,28 @@ test("render owner console with simulated service responses", async (t) => {
     await act(async () => root.unmount());
     dom.window.close();
   });
+  let isOwner = true;
   const paths = [];
   const rows = [{ _id: "seo", count: 3 }];
   api.defaults.adapter = async (config) => {
     const key = config.url.split("/").pop();
     paths.push(key);
-    if (!["access", "unlock"].includes(key))
+    if (config.url.startsWith("/admin/"))
       assert.equal(config.headers["X-Owner-Ticket"], "qa");
     const data = {
-      access: { owner: true },
+      login: {
+        token:
+          "x." +
+          btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 600 })) +
+          ".z",
+        ownerTicket: isOwner ? "qa" : undefined,
+      },
+      profile: { user: { name: "Test" } },
       unlock: { ticket: "qa" },
+      "generate-content": { content: "Coffee campaign draft", saved: true },
+      posts: { records: [] },
+      "forgot-password": { message: "Check your inbox" },
+      "reset-password": { message: "Password changed" },
       overview: {
         total: 2,
         active: 1,
@@ -82,12 +96,19 @@ test("render owner console with simulated service responses", async (t) => {
     }[key];
     return { data, status: 200, headers: {}, config };
   };
+  localStorage.setItem("token", "previous-session");
   await act(async () =>
     root.render(
-      React.createElement(MemoryRouter, null, React.createElement(Owner)),
+      React.createElement(
+        MemoryRouter,
+        { initialEntries: ["/admin"] },
+        React.createElement(App),
+      ),
     ),
   );
-  assert.match(el.textContent, /Unlock your console/);
+  assert.match(el.textContent, /Welcome back/);
+  assert.match(el.textContent, /Create Account/);
+  assert.equal(paths.length, 0);
   await act(async () =>
     el
       .querySelector("form")
@@ -100,7 +121,11 @@ test("render owner console with simulated service responses", async (t) => {
   const click = async (name) =>
     act(async () =>
       [...el.querySelectorAll("button")]
-        .find((b) => b.textContent.trim() === name)
+        .find(
+          (b) =>
+            b.textContent.trim() === name ||
+            b.getAttribute("aria-label") === name,
+        )
         .click(),
     );
   await click("7 days");
@@ -113,9 +138,101 @@ test("render owner console with simulated service responses", async (t) => {
     ["Billing", "Not connected"],
     ["AI insights", "Business experiments"],
     ["Generate insights", "Test the signup form"],
-    ["Lock console", "Unlock your console"],
+    ["Logout", "Welcome back"],
   ]) {
     await click(tab);
     assert.ok(el.textContent.includes(label), tab);
   }
+  isOwner = false;
+  paths.length = 0;
+  await act(async () =>
+    el
+      .querySelector("form")
+      .dispatchEvent(
+        new dom.window.Event("submit", { bubbles: true, cancelable: true }),
+      ),
+  );
+  assert.match(el.textContent, /My Activity/);
+  assert.match(el.textContent, /Website Analytics/);
+  assert.doesNotMatch(el.textContent, /Platform Overview|Owner console/);
+  assert.ok(!paths.includes("overview"));
+  await click("AI Content");
+  const topic = el.querySelector('main[data-feature="content"] input');
+  const type = async (input, value) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(
+        Object.getPrototypeOf(input),
+        "value",
+      ).set.call(input, value);
+      input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    });
+  await type(topic, "Coffee");
+  await click("Generate");
+  assert.match(el.textContent, /Coffee campaign draft/);
+  await click("Social Media");
+  await click("New Post");
+  const post = el.querySelector('textarea[name="content"]');
+  post.value = "Launch on Friday";
+  const when = el.querySelector('input[name="time"]');
+  when.value = "2030-05-01T15:15";
+  await click("AI Content");
+  assert.equal(el.querySelector("main:not([hidden]) input").value, "Coffee");
+  assert.match(
+    el.querySelector("main:not([hidden])").textContent,
+    /Coffee campaign draft/,
+  );
+  await click("Social Media");
+  assert.equal(
+    el.querySelector('textarea[name="content"]').value,
+    "Launch on Friday",
+  );
+  assert.equal(
+    el.querySelector('input[name="time"]').value,
+    "2030-05-01T15:15",
+  );
+  await click("Cancel");
+  assert.equal(el.querySelector('textarea[name="content"]'), null);
+  await click("AI Content");
+  await click("Clear");
+  assert.doesNotMatch(el.textContent, /Coffee campaign draft/);
+  await click("Logout");
+  await act(async () =>
+    root.render(
+      React.createElement(
+        MemoryRouter,
+        { key: "landing", initialEntries: ["/"] },
+        React.createElement(App),
+      ),
+    ),
+  );
+  assert.match(el.textContent, /Welcome back/);
+  await act(async () => el.querySelector('a[href="/forgot-password"]').click());
+  assert.match(el.textContent, /Send reset link/);
+  const submit = async () =>
+    act(async () =>
+      el
+        .querySelector("form")
+        .dispatchEvent(
+          new dom.window.Event("submit", { bubbles: true, cancelable: true }),
+        ),
+    );
+  await submit();
+  assert.match(el.textContent, /Check your inbox/);
+  dom.window.location.hash = "sample-reset-token";
+  await act(async () =>
+    root.render(
+      React.createElement(
+        MemoryRouter,
+        { key: "recovery", initialEntries: ["/reset-password"] },
+        React.createElement(App),
+      ),
+    ),
+  );
+  el.querySelector('[name="password"]').value = "example-secret";
+  el.querySelector('[name="confirm"]').value = "example-secret";
+  await submit();
+  assert.match(el.textContent, /Password changed/);
+  await act(async () => el.querySelector('a[href="/login"]').click());
+  await act(async () => el.querySelector('a[href="/signup"]').click());
+  assert.ok(el.querySelector("#signup-submit-btn"));
 });

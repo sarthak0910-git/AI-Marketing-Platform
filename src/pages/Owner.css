@@ -1,9 +1,8 @@
 .owner {
   background: #0c0d15;
   color: #f6f5ff;
-  position: fixed;
-  inset: 0;
-  overflow: auto;
+  position: static;
+  overflow: visible;
   font: 14px/1.55 system-ui;
   text-align: left;
   color-scheme: dark;
@@ -15,9 +14,8 @@
 .owner .shell7 {
   max-width: 1550px;
   margin: auto;
-  display: grid;
-  grid-template-columns: 215px minmax(0, 1fr);
-  min-height: 100%;
+  display: block;
+  min-height: 0;
 }
 .owner aside {
   background: #12131f;
@@ -241,4 +239,20 @@
   .owner section {
     padding: 12px;
   }
+}
+
+.owner nav {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+.owner nav button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.owner .report-body {
+  padding: 0;
+  min-width: 0;
 }

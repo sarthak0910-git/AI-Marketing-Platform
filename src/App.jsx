@@ -1,91 +1,48 @@
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { useState, useEffect } from "react";
 import Login from "./pages/login";
 import Signup from "./pages/signup";
 import Dashboard from "./pages/Dashboard";
-import api from "./services/api";
-import { lazy, Suspense, useState, useEffect } from "react";
-const Owner = lazy(() => import("./pages/Owner"));
-function Home({ workspace = false }) {
-  const [owner, setOwner] = useState(null);
-  useEffect(() => {
-    const c = new AbortController();
-    api
-      .get("/admin/access", { signal: c.signal })
-      .then((r) => setOwner(r.data.owner))
-      .catch(() => {
-        if (!c.signal.aborted) setOwner(false);
-      });
-    return () => c.abort();
-  }, []);
-  if (owner === null) return <p>Opening Ignite AI…</p>;
-  if (owner && !workspace) return <Navigate replace to="/admin" />;
-  return <Dashboard owner={owner} />;
-}
 import ProtectedRoute from "./components/ProtectedRoute";
 
-/**
- * App — routing only.
- *
- * Routes:
- *   /login   → Login page  (redirects to / if already authenticated)
- *   /signup  → Signup page (redirects to / if already authenticated)
- *   /        → Dashboard   (protected — redirects to /login if no token)
- */
-function PublicRoute({ children }) {
-  const token = localStorage.getItem("token");
-  if (token) {
-    return <Navigate to="/" replace />;
-  }
-  return children;
+function Workspace({ session }) {
+  const [expired, expire] = useState(false);
+  useEffect(() => {
+    if (!session?.ticket) return;
+    const timer = setTimeout(
+      () => expire(true),
+      Math.max(0, session.until - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [session]);
+  if (!session || expired || session.token !== localStorage.getItem("token"))
+    return <Navigate replace to="/login" />;
+  return (
+    <ProtectedRoute>
+      <Dashboard ticket={session.ticket} />
+    </ProtectedRoute>
+  );
 }
-
 export default function App() {
+  const { search } = useLocation();
+  const [session, setSession] = useState(null);
+  const callback = ["linked", "failed"].includes(
+    new URLSearchParams(search).get("ga4"),
+  );
   return (
     <Routes>
-      <Route
-        path="/workspace"
-        element={
-          <ProtectedRoute>
-            <Home workspace />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/admin"
-        element={
-          <ProtectedRoute>
-            <Suspense fallback={<p>Opening console…</p>}>
-              <Owner />
-            </Suspense>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/login"
-        element={
-          <PublicRoute>
-            <Login />
-          </PublicRoute>
-        }
-      />
-      <Route
-        path="/signup"
-        element={
-          <PublicRoute>
-            <Signup />
-          </PublicRoute>
-        }
-      />
+      <Route path="/login" element={<Login onLogin={setSession} />} />
+      <Route path="/forgot-password" element={<Login key="forgot" recovery="forgot"/>}/>
+<Route path="/reset-password" element={<Login key="reset" recovery="reset"/>}/>
+<Route path="/signup" element={<Signup />} />
+      <Route path="/workspace" element={<Workspace session={session} />} />
       <Route
         path="/"
         element={
-          <ProtectedRoute>
-            <Home />
-          </ProtectedRoute>
+          <Navigate replace to={callback ? "/login" + search : "/login"} />
         }
       />
-      {/* Catch-all → redirect to / */}
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="*" element={<Navigate replace to="/login" />} />
     </Routes>
   );
 }

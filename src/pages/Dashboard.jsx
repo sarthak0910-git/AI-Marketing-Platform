@@ -1,6 +1,16 @@
-import { lazy, Suspense, useState } from "react";
+import api from "../services/api";
+import { useEffect, lazy, Suspense, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Search, BarChart2, PenTool, Users, Zap, Lightbulb, Globe, Share2 } from "lucide-react";
+import {
+  Search,
+  BarChart2,
+  PenTool,
+  Users,
+  Zap,
+  Lightbulb,
+  Globe,
+  Share2,
+} from "lucide-react";
 import Header from "../components/Header";
 import Sidebar from "../components/Sidebar";
 
@@ -15,7 +25,8 @@ const RecommendationsModule = lazy(() => import("./Recommendations"));
 
 // ─── NAVIGATION ──────────────────────────────────────────────────────────────
 
-const navItems = [
+const Platform = lazy(() => import("./Owner"));
+const userItems = [
   { key: "seo", label: "SEO Analysis", icon: Globe },
   { key: "keywords", label: "Keywords", icon: Search },
   { key: "content", label: "AI Content", icon: PenTool },
@@ -27,18 +38,67 @@ const navItems = [
 ];
 
 // ─── DASHBOARD ────────────────────────────────────────────────────────────────
-export default function Dashboard({owner}) {
+export default function Dashboard({ ticket }) {
+  const navItems = ticket
+    ? [
+        { key: "platform", label: "Platform Overview", icon: BarChart2 },
+        ...userItems,
+      ]
+    : userItems;
   const navigate = useNavigate();
-  const [active, setActive] = useState("analytics");
-  const [collapsed, setCollapsed] = useState(() => window.innerWidth < 760 || localStorage.getItem("compactNav") === "yes");
+  const [active, select] = useState(
+    ticket && !window.location.search.includes("ga4=")
+      ? "platform"
+      : "analytics",
+  );
+  const [visited, visit] = useState(() => [active]);
+  function setActive(key) {
+    if (!navItems.some((item) => item.key === key)) return;
+    visit((previous) =>
+      previous.includes(key) ? previous : [...previous, key],
+    );
+    select(key);
+  }
+  const [collapsed, setCollapsed] = useState(
+    () =>
+      window.innerWidth < 760 || localStorage.getItem("compactNav") === "yes",
+  );
+
+  useEffect(() => {
+    let last = Date.now();
+    const touch = () => {
+      last = Date.now();
+    };
+    const events = ["pointerdown", "keydown", "scroll"];
+    events.forEach((k) => window.addEventListener(k, touch, true));
+    const timer = setInterval(() => {
+      if (
+        document.visibilityState === "visible" &&
+        document.hasFocus() &&
+        Date.now() - last < 60000
+      ) {
+        api.post("/activity/minute", { feature: active }).catch(() => {});
+      }
+    }, 30000);
+    return () => {
+      clearInterval(timer);
+      events.forEach((k) => window.removeEventListener(k, touch, true));
+    };
+  }, [active]);
 
   const views = {
-    seo: <SEOModule />, keywords: <KeywordModule />, content: <ContentModule />,
-    social: <SocialModule />, analytics: <AnalyticsModule />, competitors: <CompetitorModule />,
-    automation: <AutomationModule />, recommendations: <RecommendationsModule />,
+    platform: ticket ? <Platform ticket={ticket} /> : null,
+    seo: <SEOModule />,
+    keywords: <KeywordModule />,
+    content: <ContentModule />,
+    social: <SocialModule visible={active === "social"} />,
+    analytics: <AnalyticsModule visible={active === "analytics"} />,
+    competitors: <CompetitorModule />,
+    automation: <AutomationModule />,
+    recommendations: <RecommendationsModule />,
   };
 
-  const activeItem = navItems.find(n => n.key === active);
+  const activeItem = navItems.find((n) => n.key === active);
 
   const handleLogout = () => {
     localStorage.removeItem("token");
@@ -88,22 +148,61 @@ export default function Dashboard({owner}) {
         ::-webkit-scrollbar-track { background: transparent; }
         ::-webkit-scrollbar-thumb { background: #ffffff18; border-radius: 4px; }
       `}</style>
-      <div className={active === "seo" ? "seo-layout" : undefined} style={{ display: "flex", height: "100vh", background: "var(--bg)", overflow: "hidden" }}>
+      <div
+        className={active === "seo" ? "seo-layout" : undefined}
+        style={{
+          display: "flex",
+          height: "100vh",
+          background: "var(--bg)",
+          overflow: "hidden",
+        }}
+      >
         {/* Sidebar */}
-        <Sidebar navItems={navItems} active={active} setActive={setActive} collapsed={collapsed} setCollapsed={setCollapsed} />
+        <Sidebar
+          navItems={navItems}
+          active={active}
+          setActive={setActive}
+          collapsed={collapsed}
+          setCollapsed={setCollapsed}
+        />
 
         {/* Main */}
-        <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+        <div
+          style={{
+            flex: 1,
+            display: "flex",
+            flexDirection: "column",
+            overflow: "hidden",
+          }}
+        >
           {/* Header */}
-          <Header navItems={navItems} setActive={setActive} collapsed={collapsed} setCollapsed={setCollapsed} activeItem={activeItem} handleLogout={handleLogout} />
+          <Header
+            navItems={navItems}
+            setActive={setActive}
+            collapsed={collapsed}
+            setCollapsed={setCollapsed}
+            activeItem={activeItem}
+            handleLogout={handleLogout}
+          />
 
           {/* Content */}
-          <main key={active} style={{ flex: 1, overflowY: "auto", padding: 24 }}>
-            <Suspense fallback={<p role="status">Loading...</p>}>
-              {owner && <a href="/admin" style={{display:"inline-block",color:"#afa4ff",marginBottom:16}}>← Owner console</a>}
-              {views[active]}
-            </Suspense>
-          </main>
+          {visited.map((key) => (
+            <main
+              key={key}
+              hidden={active !== key}
+              data-feature={key}
+              style={{
+                display: active === key ? "block" : "none",
+                flex: 1,
+                overflowY: "auto",
+                padding: 24,
+              }}
+            >
+              <Suspense fallback={<p role="status">Loading...</p>}>
+                {views[key]}
+              </Suspense>
+            </main>
+          ))}
         </div>
       </div>
     </>

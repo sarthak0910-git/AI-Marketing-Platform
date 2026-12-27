@@ -12,7 +12,7 @@ api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem("token");
 
-    if (token) {
+    if (token && !config.headers.Authorization && !["/auth/login","/auth/register","/auth/forgot-password","/auth/reset-password"].includes(config.url)) {
       config.headers.Authorization = `Bearer ${token}`;
     }
 

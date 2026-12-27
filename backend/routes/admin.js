@@ -1,7 +1,7 @@
 const router = require("express").Router();
 const User = require("../models/User");
 const mongoose = require("mongoose");
-const { Event } = require("../services/telemetry");
+const { Event, Minute } = require("../services/telemetry");
 const { owner } = require("../middleware/owner");
 const { dateRange } = require("../services/ga4Reports");
 const day = 86400000;
@@ -151,6 +151,18 @@ router.get("/users", async (req, res) => {
       .lean(),
   );
 });
+router.get("/users/:id/time", async (req, res) => {
+  const at = dates(req.query);
+  if (!at || !mongoose.isObjectIdOrHexString(req.params.id))
+    return res.sendStatus(400);
+  res.json(
+    await Minute.aggregate([
+      { $match: { actor: req.params.id, at } },
+      group("$feature"),
+      { $sort: { count: -1 } },
+    ]),
+  );
+});
 router.get("/users/:id", async (req, res) => {
   const at = dates(req.query);
   if (!at || !mongoose.isObjectIdOrHexString(req.params.id))
@@ -189,11 +201,9 @@ router.get("/traffic", async (req, res) => {
     link.property !==
       (process.env.PLATFORM_GA4_PROPERTY || "properties/571693980")
   )
-    return res
-      .status(409)
-      .json({
-        message: "Connect the Ignite AI GA4 property in your owner workspace.",
-      });
+    return res.status(409).json({
+      message: "Connect the Ignite AI GA4 property in your owner workspace.",
+    });
   try {
     res.json(await require("./ga4").loadReport(link, range));
   } catch {

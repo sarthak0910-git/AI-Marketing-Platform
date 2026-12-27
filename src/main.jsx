@@ -10,7 +10,7 @@ createRoot(document.getElementById("root")).render(
   <StrictMode>
     <BrowserRouter>
       <App />
-      {import.meta.env.PROD && import.meta.env.VITE_ENABLE_GA4 === "true" &&
+      {import.meta.env.PROD && !["/forgot-password","/reset-password"].includes(window.location.pathname) && import.meta.env.VITE_ENABLE_GA4 === "true" &&
         window.location.origin === "https://ignite-ai-marketing.onrender.com" && <AnalyticsConsent />}
     </BrowserRouter>
   </StrictMode>

@@ -20,7 +20,7 @@ const protect = async (req, res, next) => {
     // Verify Token
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-    if (!decoded.id || !(await User.exists({ _id: decoded.id, suspended: { $ne: true } }))) {
+    if (!decoded.id || !(await User.exists({ _id: decoded.id, suspended: { $ne: true }, ...(decoded.version ? {sessionVersion:decoded.version}:{$or:[{sessionVersion:0},{sessionVersion:{$exists:false}}]}) }))) {
       return res.status(401).json({ success: false, message: "Account unavailable" });
     }
     req.user = decoded;

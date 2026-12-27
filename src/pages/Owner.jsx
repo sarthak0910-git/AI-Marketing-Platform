@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import {
   AreaChart,
   Area,
@@ -10,7 +10,6 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import {
-  Flame,
   LayoutDashboard,
   Users,
   Globe,
@@ -18,7 +17,6 @@ import {
   Activity,
   Sparkles,
   Wallet,
-  ArrowUpRight,
   RefreshCw,
   Expand,
 } from "lucide-react";
@@ -53,25 +51,8 @@ const stamp = (d) => (d ? new Date(d).toLocaleString() : "—");
 const num = (n) => (n == null ? "—" : n.toLocaleString("en-IN"));
 const err = (e) =>
   e.response?.data?.message || "Report unavailable. Retry in a moment.";
-export default function Owner() {
-  const [allowed, allow] = useState(null),
-    [ticket, set] = useState(""),
-    [msg, say] = useState("");
-  useEffect(() => {
-    const c = new AbortController();
-    api
-      .get("/admin/access", { signal: c.signal })
-      .then((r) => allow(r.data.owner))
-      .catch(() => {
-        if (!c.signal.aborted) allow(false);
-      });
-    return () => c.abort();
-  }, []);
-  useEffect(() => {
-    if (!ticket) return;
-    const timer = setTimeout(() => set(""), 900000);
-    return () => clearTimeout(timer);
-  }, [ticket]);
+export default function Owner({ ticket }) {
+  const navigate = useNavigate();
   const request = useCallback(
     async (path, params = {}, method = "get") => {
       try {
@@ -84,66 +65,17 @@ export default function Owner() {
           })
         ).data;
       } catch (e) {
-        if (e.response?.status === 403) set("");
+        if (e.response?.status === 403) navigate("/login", { replace: true });
         throw e;
       }
     },
-    [ticket],
+    [ticket, navigate],
   );
-  async function unlock(e) {
-    e.preventDefault();
-    const data = Object.fromEntries(new FormData(e.target));
-    e.target.reset();
-    say("Verifying…");
-    try {
-      set((await api.post("/admin/unlock", data)).data.ticket);
-      say("");
-    } catch (e) {
-      say(
-        e.response?.status === 429
-          ? "Too many attempts. Retry in 10 minutes."
-          : err(e),
-      );
-    }
-  }
-  if (allowed === null) return null;
-
-  if (!allowed) return <Navigate replace to="/workspace" />;
-  return (
+  return ticket ? (
     <div className="owner">
-      {ticket ? (
-        <Console request={request} lock={() => set("")} />
-      ) : (
-        <form className="unlock" onSubmit={unlock}>
-          <Flame color="#9985ff" size={36} />
-          <small>IGNITE AI / OWNER</small>
-          <h1>Unlock your console</h1>
-          <label>
-            Account password
-            <input
-              autoComplete="current-password"
-              name="password"
-              type="password"
-              required
-            />
-          </label>
-          <label>
-            Authenticator code
-            <input
-              name="code"
-              autoComplete="one-time-code"
-              inputMode="numeric"
-              pattern="[0-9]{6}"
-              required
-            />
-          </label>
-          <button className="on">Verify & open</button>
-          <Link to="/workspace">Open workspace</Link>
-          <span role="status">{msg}</span>
-        </form>
-      )}
+      <Console request={request} />
     </div>
-  );
+  ) : null;
 }
 function Card({ title, children }) {
   return (
@@ -285,7 +217,8 @@ function Log({ rows }) {
             {r.name || r.actor || "Anonymous"} {r.target && "→ " + r.target}
           </span>
           <strong>
-            {r.action} · {r.feature}
+            {r.action}
+            {r.contentType && " / " + r.contentType} · {r.feature}
           </strong>
           <span>{stamp(r.at)}</span>
           <span style={{ color: r.status >= 400 ? "#ff9f96" : "#55dfbe" }}>
@@ -332,8 +265,13 @@ function People({ request, dates }) {
           return;
         await request("users/" + u._id, { suspended: !u.suspended }, "patch");
         refresh((n) => n + 1);
-      } else
-        show({ user: u.name, rows: await request("users/" + u._id, dates) });
+      } else {
+        const [rows, time] = await Promise.all([
+          request("users/" + u._id, dates),
+          request("users/" + u._id + "/time", dates),
+        ]);
+        show({ user: u.name, rows, time });
+      }
     } catch (e) {
       say(err(e));
     }
@@ -377,6 +315,13 @@ function People({ request, dates }) {
       </Card>
       {detail && (
         <Card title={detail.user + " · Latest 100 events"}>
+          <p>
+            Estimated active minutes (last 90 days available):{" "}
+            {detail.time.reduce((n, v) => n + v.count, 0)}
+          </p>
+          <p>
+            {detail.time.map((v) => v._id + " " + v.count + " min").join(" / ")}
+          </p>
           <Log rows={detail.rows} />
         </Card>
       )}
@@ -428,7 +373,7 @@ function Traffic({ report }) {
     </>
   );
 }
-function Console({ request, lock }) {
+function Console({ request }) {
   const [tab, open] = useState(0),
     [dates, range] = useState(() => preset(30)),
     [tick, reload] = useState(0);
@@ -484,11 +429,7 @@ function Console({ request, lock }) {
     : [];
   return (
     <div className="shell7">
-      <aside>
-        <strong>
-          <Flame color="#a997ff" /> Ignite AI
-        </strong>
-        <small>OWNER CONSOLE</small>
+      <nav aria-label="Platform reports">
         {menu.map(([name, Icon], i) => (
           <button
             key={i}
@@ -499,12 +440,8 @@ function Console({ request, lock }) {
             {name}
           </button>
         ))}
-        <Link to="/workspace">
-          Workspace <ArrowUpRight size={16} />
-        </Link>
-        <button onClick={lock}>Lock console</button>
-      </aside>
-      <main>
+      </nav>
+      <div className="report-body">
         <small>IGNITE AI &nbsp; / &nbsp; OPERATIONS</small>
         <h1>{tab ? menu[tab][0] : "Platform Overview"}</h1>
         <div className="filters">
@@ -671,7 +608,7 @@ function Console({ request, lock }) {
             )}
           </>
         )}
-      </main>
+      </div>
     </div>
   );
 }

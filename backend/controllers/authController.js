@@ -108,7 +108,7 @@ const loginUser = async (req, res) => {
     await User.updateOne({_id:user._id},{$set:{lastLogin:new Date()}})
     res.locals.actor=String(user._id)
     const token = jwt.sign(
-      { id: user._id, jti:require("node:crypto").randomUUID() },
+      { id: user._id, version:user.sessionVersion||0, jti:require("node:crypto").randomUUID() },
       process.env.JWT_SECRET,
       { expiresIn: "7d" }
     );
@@ -116,6 +116,8 @@ const loginUser = async (req, res) => {
     res.status(200).json({
       success: true,
       message: "Login successful",
+      ownerNeedsCode: require("../middleware/owner").owner(String(user._id)) && !require("../middleware/owner").localPassword(req),
+      ownerTicket: require("../middleware/owner").loginTicket(req,String(user._id),token),
       token,
       user: {
         id: user._id,

@@ -505,7 +505,7 @@ export default function Signup() {
               </div>
             </div>
 
-            <p style={{fontSize:12}}>Ignite AI records sign-ins, feature actions and usage counts for security and service reporting for up to 400 days.</p>
+            <p style={{fontSize:12}}>Ignite AI records sign-ins, estimated active minutes, content types and usage counts for security and service reporting for up to 400 days.</p>
             {/* Submit */}
             <button
               id="signup-submit-btn"

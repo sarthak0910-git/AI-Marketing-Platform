@@ -96,6 +96,18 @@ test("isolated owner integration", async (t) => {
     assert.equal((await call(home, b.token, null, ticket)).status, 403);
     assert.equal((await call(home, token, null, ticket + "x")).status, 403);
   });
+  await t.test("active minutes deduplicate and stay owner-only", async () => {
+    for (let i = 0; i < 2; i++)
+      assert.equal(
+        (await call("activity/minute", b.token, { feature: "content" })).status,
+        204,
+      );
+    const path = "admin/users/" + b.user.id + "/time" + query;
+    assert.equal((await call(path, b.token)).status, 403);
+    assert.deepEqual((await call(path, token, null, ticket)).data, [
+      { _id: "content", count: 1 },
+    ]);
+  });
   const get = (path) => call(path, token, undefined, ticket);
   await t.test("user search, action logging and suspension", async () => {
     const results = await get("admin/users?q=beta");
@@ -169,4 +181,108 @@ test("isolated owner integration", async (t) => {
       "Experiment",
     );
   });
+  await t.test(
+    "local owner password only, isolated from production",
+    async () => {
+      const old = { ...process.env };
+      try {
+        process.env.NODE_ENV = "development";
+        process.env.LOCAL_OWNER_PASSWORD_ONLY = "true";
+        delete process.env.OWNER_TOTP_SECRET;
+        delete process.env.RENDER;
+        const login = async (user) =>
+          (await call("auth/login", null, { email: user.email, password }))
+            .data;
+        const local = await login(a.user);
+        assert.ok(local.ownerTicket);
+        assert.equal((await getAccess(local.token)).passwordOnly, true);
+        async function getAccess(token) {
+          return (await call("admin/access", token)).data;
+        }
+        assert.equal(
+          (await call(home, local.token, null, local.ownerTicket)).status,
+          200,
+        );
+        assert.equal((await login(b.user)).ownerTicket, undefined);
+        assert.equal(
+          (await call("admin/unlock", b.token, { password })).status,
+          403,
+        );
+        assert.equal(
+          (await call("admin/unlock", local.token, { password: "wrong" }))
+            .status,
+          403,
+        );
+        assert.ok(
+          (await call("admin/unlock", local.token, { password })).data.ticket,
+        );
+        process.env.NODE_ENV = "production";
+        assert.equal((await login(a.user)).ownerTicket, undefined);
+        assert.equal(
+          (await call(home, local.token, null, local.ownerTicket)).status,
+          403,
+        );
+        assert.equal(
+          (await call("admin/unlock", local.token, { password })).status,
+          503,
+        );
+      } finally {
+        for (const k of [
+          "NODE_ENV",
+          "LOCAL_OWNER_PASSWORD_ONLY",
+          "RENDER",
+          "OWNER_TOTP_SECRET",
+        ]) {
+          if (old[k] === undefined) delete process.env[k];
+          else process.env[k] = old[k];
+        }
+      }
+    },
+  );
+  await t.test(
+    "private one-time recovery, expiry, login and invalidation",
+    async () => {
+      const recovery = require("./routes/recovery");
+      const User = require("./models/User");
+      const inbox = [];
+      t.mock.method(recovery.delivery, "send", async (email, url) =>
+        inbox.push({ email, url }),
+      );
+      process.env.RESEND_API_KEY = "test-only";
+      process.env.RESET_EMAIL_FROM = "test@example.test";
+      const send = (email) => call("auth/forgot-password", null, { email });
+      const received = async (n) => {
+        for (let i = 0; i < 100 && inbox.length < n; i++)
+          await new Promise((r) => setTimeout(r, 10));
+        assert.equal(inbox.length, n);
+        return inbox[n - 1].url.split("#")[1];
+      };
+      const unknown = await send("nobody@example.test");
+      const requested = await send(b.user.email);
+      assert.equal(requested.status, 202);
+      assert.deepEqual(requested, unknown);
+      const first = await received(1);
+      assert.equal(inbox[0].email, b.user.email);
+      const newPass = crypto.randomUUID();
+      const reset = (token) =>
+        call("auth/reset-password", null, { token, password: newPass });
+      await User.updateOne(
+        { _id: b.user.id },
+        { $set: { resetUntil: new Date(0), resetSentAt: new Date(0) } },
+      );
+      assert.equal((await reset(first)).status, 400);
+      await send(b.user.email);
+      const current = await received(2);
+      assert.equal((await reset(first)).status, 400);
+      const results = await Promise.all([reset(current), reset(current)]);
+      assert.deepEqual(results.map((r) => r.status).sort(), [200, 400]);
+      assert.equal((await call("auth/profile", b.token)).status, 401);
+      assert.equal((await call("auth/profile", token)).status, 200);
+      const login = (password) =>
+        call("auth/login", null, { email: b.user.email, password });
+      assert.equal((await login(password)).status, 401);
+      const signed = await login(newPass);
+      assert.equal((await call("auth/profile", signed.data.token)).status, 200);
+    },
+  );
 });

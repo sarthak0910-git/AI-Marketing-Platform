@@ -1,5 +1,39 @@
 const mongoose = require("mongoose");
 const { AsyncLocalStorage } = require("node:async_hooks");
+const Minute = mongoose.model(
+  "ActiveMinute",
+  new mongoose.Schema({
+    _id: String,
+    actor: { type: String, index: true },
+    feature: String,
+    at: { type: Date, expires: 90 * 86400 },
+  }),
+);
+async function minute(req, res) {
+  const feature = req.body?.feature;
+  if (
+    ![
+      "seo",
+      "keywords",
+      "content",
+      "social",
+      "analytics",
+      "competitors",
+      "automation",
+      "recommendations",
+      "platform",
+    ].includes(feature)
+  )
+    return res.sendStatus(400);
+  const actor = req.user.id;
+  const bucket = Math.floor(Date.now() / 60000);
+  await Minute.updateOne(
+    { _id: actor + "-" + bucket },
+    { $set: { actor, feature, at: new Date(bucket * 60000) } },
+    { upsert: true },
+  );
+  res.sendStatus(204);
+}
 const pending = new Set();
 const flush = () => Promise.all([...pending]);
 const context = new AsyncLocalStorage();
@@ -9,6 +43,7 @@ const Event = mongoose.model(
     actor: { type: String, index: true },
     target: String,
     action: String,
+    contentType: String,
     feature: String,
     status: Number,
     ms: Number,
@@ -69,6 +104,7 @@ function observe(req, res, next) {
       return;
     const write = Event.create({
       actor,
+      contentType: res.locals.generatedType,
       feature,
       action,
       status: res.statusCode,
@@ -108,4 +144,4 @@ async function measure(fn) {
     throw e;
   }
 }
-module.exports = { Event, measure, observe, flush };
+module.exports = { Event, measure, observe, flush, Minute, minute };
