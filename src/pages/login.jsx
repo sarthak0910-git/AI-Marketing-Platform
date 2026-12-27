@@ -553,7 +553,6 @@ export default function Login({ onLogin, recovery }) {
   const navigate = useNavigate();
 
   const [form, setForm] = useState({ email: "", password: "" });
-  const [needsCode, askCode] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -561,7 +560,6 @@ export default function Login({ onLogin, recovery }) {
   if (recovery) return <Recovery reset={recovery === "reset"} />;
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
-    if (e.target.name === "email") askCode(false);
     if (error) setError("");
   };
 
@@ -571,22 +569,9 @@ export default function Login({ onLogin, recovery }) {
     setLoading(true);
     setError("");
     try {
-      const { email, password, code } = form;
+      const { email, password } = form;
       const { data } = await api.post("/auth/login", { email, password });
-      let ticket = data.ownerTicket;
-      if (data.ownerNeedsCode) {
-        if (!code) {
-          askCode(true);
-          return;
-        }
-        ticket = (
-          await api.post(
-            "/admin/unlock",
-            { password, code },
-            { headers: { Authorization: "Bearer " + data.token } },
-          )
-        ).data.ticket;
-      }
+      const ticket = data.ownerTicket;
       localStorage.setItem("token", data.token);
       onLogin({ token: data.token, ticket, until: Date.now() + 900000 });
       navigate("/workspace" + window.location.search, { replace: true });
@@ -685,21 +670,6 @@ export default function Login({ onLogin, recovery }) {
               </div>
             </div>
 
-            {needsCode && (
-              <div className="auth-field">
-                <label className="auth-label" htmlFor="login-code">
-                  Authenticator code
-                </label>
-                <input
-                  className="auth-input"
-                  id="login-code"
-                  name="code"
-                  autoComplete="one-time-code"
-                  inputMode="numeric"
-                  onChange={handleChange}
-                />
-              </div>
-            )}
             <div style={{ textAlign: "right", marginBottom: 16 }}>
               <Link className="auth-link" to="/forgot-password">
                 Forgot password?

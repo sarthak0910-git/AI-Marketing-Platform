@@ -116,8 +116,7 @@ const loginUser = async (req, res) => {
     res.status(200).json({
       success: true,
       message: "Login successful",
-      ownerNeedsCode: require("../middleware/owner").owner(String(user._id)) && !require("../middleware/owner").localPassword(req),
-      ownerTicket: require("../middleware/owner").loginTicket(req,String(user._id),token),
+      ownerTicket: require("../middleware/owner").loginTicket(String(user._id), token),
       token,
       user: {
         id: user._id,

@@ -3,7 +3,6 @@ const mongoose = require("mongoose");
 const userSchema = new mongoose.Schema(
   {
     suspended: {type:Boolean,default:false},
-    otpStep: {type:Number,select:false},
     lastLogin: Date,
     resetHash:{type:String,select:false,index:true,sparse:true},
     resetSentAt:{type:Date,select:false},

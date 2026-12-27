@@ -28,12 +28,11 @@ const corsOptions = isProd
 app.use(cors(corsOptions));
 app.use(express.json());
 app.use("/api",require("./services/telemetry").observe)
-const {owner,limit,gate,unlock,localPassword}=require("./middleware/owner")
+const {owner,gate}=require("./middleware/owner")
 const {protect}=require("./middleware/authMiddleware")
 app.use("/api/admin", (req,res,next)=>{res.set("Cache-Control","no-store");next()},protect)
 app.post("/api/activity/minute",protect,require("./services/telemetry").minute)
-app.get("/api/admin/access",(req,res)=>res.json({owner:owner(req.user.id),passwordOnly:owner(req.user.id)&&localPassword(req)}))
-app.post("/api/admin/unlock",limit(6),unlock)
+app.get("/api/admin/access",(req,res)=>res.json({owner:owner(req.user.id)}))
 app.use("/api/admin",gate,require("./routes/admin"))
 
 // ─── API ROUTES ──────────────────────────────────────────────────────────────

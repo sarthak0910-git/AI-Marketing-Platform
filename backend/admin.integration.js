@@ -1,13 +1,11 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
-const OTP = require("otpauth");
 const { once } = require("node:events");
 const crypto = require("node:crypto");
 test("isolated owner integration", async (t) => {
   process.env.JWT_SECRET = crypto.randomBytes(32).toString("hex");
   process.env.NODE_ENV = "production";
-  process.env.OWNER_TOTP_SECRET = new OTP.Secret({ size: 20 }).base32;
   process.env.OWNER_USER_ID = "";
   process.env.PLATFORM_GA4_PROPERTY = "properties/123";
   const db =
@@ -65,10 +63,10 @@ test("isolated owner integration", async (t) => {
   const home = "admin/overview" + query;
   const id = a.user.id;
   process.env.OWNER_USER_ID = id;
-  const token = (
+  const loginResult = (
     await call("auth/login", null, { email: a.user.email, password })
-  ).data.token;
-  let ticket;
+  ).data;
+  const { token, ownerTicket: ticket } = loginResult;
   await t.test("login and default denial", async () => {
     assert.ok(token);
     assert.equal((await call(home)).status, 401);
@@ -77,22 +75,18 @@ test("isolated owner integration", async (t) => {
     assert.equal((await call(home, b.token)).status, 403);
     assert.equal((await call(home, token)).status, 403);
   });
-  await t.test("password, MFA, replay and session binding", async () => {
-    const code = new OTP.TOTP({
-      secret: process.env.OWNER_TOTP_SECRET,
-    }).generate();
-    const unlock = (p, c) =>
-      call("admin/unlock", token, { password: p, code: c });
-    assert.equal((await unlock("wrong", code)).status, 403);
-    assert.equal((await unlock(password, "bad")).status, 403);
-    ticket = (await unlock(password, code)).data.ticket;
+  await t.test("production owner password login and session binding", async () => {
     assert.ok(ticket);
+    assert.equal(loginResult.ownerNeedsCode, undefined);
+    assert.equal((await call(home, token, null, ticket)).status, 200);
+    const failed = await call("auth/login", null, { email: a.user.email, password: "wrong" });
+    assert.equal(failed.status, 401);
+    assert.equal(failed.data.ownerTicket, undefined);
     const another = (
       await call("auth/login", null, { email: a.user.email, password })
     ).data.token;
     assert.notEqual(another, token);
     assert.equal((await call(home, another, null, ticket)).status, 403);
-    assert.equal((await unlock(password, code)).status, 403);
     assert.equal((await call(home, b.token, null, ticket)).status, 403);
     assert.equal((await call(home, token, null, ticket + "x")).status, 403);
   });
@@ -181,64 +175,17 @@ test("isolated owner integration", async (t) => {
       "Experiment",
     );
   });
-  await t.test(
-    "local owner password only, isolated from production",
-    async () => {
-      const old = { ...process.env };
-      try {
-        process.env.NODE_ENV = "development";
-        process.env.LOCAL_OWNER_PASSWORD_ONLY = "true";
-        delete process.env.OWNER_TOTP_SECRET;
-        delete process.env.RENDER;
-        const login = async (user) =>
-          (await call("auth/login", null, { email: user.email, password }))
-            .data;
-        const local = await login(a.user);
-        assert.ok(local.ownerTicket);
-        assert.equal((await getAccess(local.token)).passwordOnly, true);
-        async function getAccess(token) {
-          return (await call("admin/access", token)).data;
-        }
-        assert.equal(
-          (await call(home, local.token, null, local.ownerTicket)).status,
-          200,
-        );
-        assert.equal((await login(b.user)).ownerTicket, undefined);
-        assert.equal(
-          (await call("admin/unlock", b.token, { password })).status,
-          403,
-        );
-        assert.equal(
-          (await call("admin/unlock", local.token, { password: "wrong" }))
-            .status,
-          403,
-        );
-        assert.ok(
-          (await call("admin/unlock", local.token, { password })).data.ticket,
-        );
-        process.env.NODE_ENV = "production";
-        assert.equal((await login(a.user)).ownerTicket, undefined);
-        assert.equal(
-          (await call(home, local.token, null, local.ownerTicket)).status,
-          403,
-        );
-        assert.equal(
-          (await call("admin/unlock", local.token, { password })).status,
-          503,
-        );
-      } finally {
-        for (const k of [
-          "NODE_ENV",
-          "LOCAL_OWNER_PASSWORD_ONLY",
-          "RENDER",
-          "OWNER_TOTP_SECRET",
-        ]) {
-          if (old[k] === undefined) delete process.env[k];
-          else process.env[k] = old[k];
-        }
-      }
-    },
-  );
+  await t.test("ordinary logins and missing owner configuration never grant admin", async () => {
+    const login = async (user) => (await call("auth/login", null, { email: user.email, password })).data;
+    assert.equal((await login(b.user)).ownerTicket, undefined);
+    delete process.env.OWNER_USER_ID;
+    try {
+      assert.equal((await login(a.user)).ownerTicket, undefined);
+      assert.equal((await get(home)).status, 403);
+    } finally {
+      process.env.OWNER_USER_ID = id;
+    }
+  });
   await t.test(
     "private one-time recovery, expiry, login and invalidation",
     async () => {

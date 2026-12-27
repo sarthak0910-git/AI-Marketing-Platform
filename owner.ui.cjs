@@ -64,7 +64,6 @@ test("render owner console with simulated service responses", async (t) => {
         ownerTicket: isOwner ? "qa" : undefined,
       },
       profile: { user: { name: "Test" } },
-      unlock: { ticket: "qa" },
       "generate-content": { content: "Coffee campaign draft", saved: true },
       posts: { records: [] },
       "forgot-password": { message: "Check your inbox" },
