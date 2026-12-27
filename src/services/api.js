@@ -1,3 +1,4 @@
+import { clearSession } from "../services/session";
 import axios from "axios";
 
 // In production the frontend is served by the same Express server,
@@ -25,7 +26,7 @@ api.interceptors.response.use(response => response, error => {
   const token = localStorage.getItem("token");
   if (error.response?.status === 401 && token &&
       error.config?.headers?.Authorization === "Bearer " + token) {
-    localStorage.removeItem("token");
+    clearSession();
     window.location.replace("/login");
   }
   return Promise.reject(error);

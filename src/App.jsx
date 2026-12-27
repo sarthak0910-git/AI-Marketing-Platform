@@ -1,3 +1,4 @@
+import { restoreSession, saveSession } from "./services/session";
 import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { useState, useEffect } from "react";
 import Login from "./pages/login";
@@ -25,13 +26,17 @@ function Workspace({ session }) {
 }
 export default function App() {
   const { search } = useLocation();
-  const [session, setSession] = useState(null);
+  const [session, setSession] = useState(restoreSession);
+  function handleLogin(next) {
+    saveSession(next);
+    setSession(next);
+  }
   const callback = ["linked", "failed"].includes(
     new URLSearchParams(search).get("ga4"),
   );
   return (
     <Routes>
-      <Route path="/login" element={<Login onLogin={setSession} />} />
+      <Route path="/login" element={<Login onLogin={handleLogin} />} />
       <Route path="/forgot-password" element={<Login key="forgot" recovery="forgot"/>}/>
 <Route path="/reset-password" element={<Login key="reset" recovery="reset"/>}/>
 <Route path="/signup" element={<Signup />} />
@@ -39,7 +44,7 @@ export default function App() {
       <Route
         path="/"
         element={
-          <Navigate replace to={callback ? "/login" + search : "/login"} />
+          <Navigate replace to={callback ? (session && session.token === localStorage.getItem("token") ? "/workspace" : "/login") + search : "/login"} />
         }
       />
       <Route path="*" element={<Navigate replace to="/login" />} />

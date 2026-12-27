@@ -127,6 +127,16 @@ test("render owner console with simulated service responses", async (t) => {
         )
         .click(),
     );
+  async function refresh(key) {
+    await act(async () => root.render(React.createElement(
+      MemoryRouter, { key, initialEntries: ["/workspace"] }, React.createElement(App),
+    )));
+  }
+  const storage = dom.window.sessionStorage;
+  const ownerSession = storage.getItem("ignite.session");
+  await refresh("owner-refresh");
+  assert.match(el.textContent, /Platform Overview/);
+  assert.equal(storage.getItem("ignite.session"), ownerSession);
   await click("7 days");
   assert.ok(paths.filter((k) => k === "overview").length >= 2);
   for (const [tab, label] of [
@@ -142,6 +152,14 @@ test("render owner console with simulated service responses", async (t) => {
     await click(tab);
     assert.ok(el.textContent.includes(label), tab);
   }
+  assert.equal(storage.getItem("ignite.session"), null);
+  await refresh("logout-refresh");
+  assert.match(el.textContent, /Welcome back/);
+  const stale = JSON.parse(ownerSession);
+  storage.setItem("ignite.session", JSON.stringify({ ...stale, until: Date.now() - 1 }));
+  localStorage.setItem("token", "x.y.z");
+  await refresh("expired-owner");
+  assert.match(el.textContent, /Welcome back/);
   isOwner = false;
   paths.length = 0;
   await act(async () =>
@@ -151,6 +169,7 @@ test("render owner console with simulated service responses", async (t) => {
         new dom.window.Event("submit", { bubbles: true, cancelable: true }),
       ),
   );
+  await refresh("user-refresh");
   assert.match(el.textContent, /My Activity/);
   assert.match(el.textContent, /Website Analytics/);
   assert.doesNotMatch(el.textContent, /Platform Overview|Owner console/);

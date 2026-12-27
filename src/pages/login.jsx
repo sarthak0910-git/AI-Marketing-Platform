@@ -1,3 +1,4 @@
+import { clearSession } from "../services/session";
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import api from "../services/api";
@@ -444,7 +445,7 @@ function Recovery({ reset }) {
         ? await api.post("/auth/reset-password", { token, password })
         : await api.post("/auth/forgot-password", { email });
       if (reset) {
-        localStorage.removeItem("token");
+        clearSession();
         window.history.replaceState(
           window.history.state,
           "",
@@ -572,7 +573,6 @@ export default function Login({ onLogin, recovery }) {
       const { email, password } = form;
       const { data } = await api.post("/auth/login", { email, password });
       const ticket = data.ownerTicket;
-      localStorage.setItem("token", data.token);
       onLogin({ token: data.token, ticket, until: Date.now() + 900000 });
       navigate("/workspace" + window.location.search, { replace: true });
     } catch (err) {

@@ -1,3 +1,4 @@
+import { clearSession } from "../services/session";
 import api from "../services/api";
 import { useEffect, lazy, Suspense, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -101,7 +102,7 @@ export default function Dashboard({ ticket }) {
   const activeItem = navItems.find((n) => n.key === active);
 
   const handleLogout = () => {
-    localStorage.removeItem("token");
+    clearSession();
     navigate("/login");
   };
 

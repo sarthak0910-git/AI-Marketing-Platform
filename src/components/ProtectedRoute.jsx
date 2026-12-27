@@ -1,3 +1,4 @@
+import { clearSession } from "../services/session";
 import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import api from "../services/api";
@@ -22,7 +23,7 @@ export default function ProtectedRoute({ children }) {
         const { exp } = JSON.parse(atob(payload));
         timer = setTimeout(() => {
           if (localStorage.getItem("token") === token) {
-            localStorage.removeItem("token");
+            clearSession();
             window.location.replace("/login");
           }
         }, exp * 1000 - Date.now());
